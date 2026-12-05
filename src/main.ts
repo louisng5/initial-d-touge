@@ -74,9 +74,9 @@ async function bootstrap() {
   });
 
   btnAssist.addEventListener('click', () => {
-    car.assistMode = car.assistMode === 'sat-assist' ? 'sim' : 'sat-assist';
-    btnAssist.textContent = car.assistMode === 'sat-assist' ? 'Drifter Engine' : 'Drifter Engine';
-    btnAssist.classList.add('active');
+    car.assistMode = car.assistMode === 'sim' ? 'sat-assist' : 'sim';
+    btnAssist.textContent = car.assistMode === 'sim' ? 'PRO DRIFT SIM' : 'CASUAL DRIFTER';
+    btnAssist.classList.toggle('active', car.assistMode === 'sim');
   });
 
   btnTrans.addEventListener('click', () => {

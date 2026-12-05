@@ -251,21 +251,24 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
         while (a < -Math.PI) a += Math.PI * 2;
         return a;
       };
-      const blendYaw = car.yaw + wrap(velYaw - car.yaw) * 0.5;
+      const blendYaw = car.yaw + wrap(velYaw - car.yaw) * 0.55;
       const yawErr = wrap(aimYaw - blendYaw);
-      let steer = Math.max(-1, Math.min(1, -yawErr * 1.8));
+      // Real PRO DRIFT SIM driver: steer into apex, counter-steer if drift angle exceeds 28°,
+      // and modulate throttle to hold a smooth 22°–35° slide!
+      let steer = Math.max(-1, Math.min(1, -yawErr * 1.6));
+      if (car.driftAngleDeg > 28) {
+        steer = Math.min(1, steer + (car.driftAngleDeg - 28) * 0.055);
+      } else if (car.driftAngleDeg < -28) {
+        steer = Math.max(-1, steer + (car.driftAngleDeg + 28) * 0.055);
+      }
       let hb = 0;
       let brk = 0;
-      let thr = aim.isHairpin ? 0.62 : 0.95;
-      if (i < 24) {
-        // Real touge hairpin entry: brake from 80 -> ~60 km/h, then kick handbrake into deep drift!
-        brk = 0.85;
+      let thr = Math.abs(car.driftAngleDeg) > 34 ? 0.25 : aim.isHairpin ? 0.72 : 0.95;
+      if (i < 22) {
+        // Real touge trail braking from 80 km/h into Hairpin 1 (no handbrake needed!)
+        brk = 0.8;
         thr = 0;
-        steer = -0.6;
-      } else if (i < 42) {
-        steer = -1;
-        hb = 1;
-        thr = 0.15;
+        steer = -0.8;
       }
       car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
       maxDrift = Math.max(maxDrift, Math.abs(car.driftAngleDeg));
@@ -277,7 +280,55 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     // Must complete Hairpin 1 cleanly into Switchback 1-2 with a real smooth drift & no outer-wall crash!
     expect(car.trackProj.s).toBeGreaterThan(hp1Start.s + 70);
     expect(maxDrift).toBeGreaterThan(15);
-    expect(maxDrift).toBeLessThan(55);
+    expect(maxDrift).toBeLessThan(65);
     expect(hitOuterWall).toBe(false);
+  });
+
+  it('exhibits real FR throttle oversteer (throttle deepens drift; lift-off settles rear)', () => {
+    const track = loadAkinaTrack();
+    const runScenario = (midDriftThrottle: number) => {
+      const car = new DriftCarPhysics(track);
+      car.x = 3.0;
+      car.vx = 0;
+      car.vz = -18.5;
+      car.gear = 2;
+      car.rpm = 5600;
+      // Kick into left drift
+      for (let i = 0; i < 14; i++) {
+        car.update(1 / 60, { throttle: 0.3, brake: 0, steer: -1, handbrake: 1, clutch: 0 });
+      }
+      // Hold neutral steering with either full throttle OR off-throttle
+      let avgDrift = 0;
+      for (let i = 0; i < 30; i++) {
+        car.update(1 / 60, { throttle: midDriftThrottle, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+        avgDrift += Math.abs(car.driftAngleDeg);
+      }
+      return avgDrift / 30;
+    };
+
+    const fullThrottleDrift = runScenario(1.0);
+    const liftOffDrift = runScenario(0.0);
+    expect(fullThrottleDrift).toBeGreaterThan(liftOffDrift + 4.0);
+  });
+
+  it('initiates a drift via Trail Braking (brake + turn) without using handbrake', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+    car.x = 3.0;
+    car.vx = 0;
+    car.vz = -21.0; // 75 km/h
+    car.gear = 2;
+    car.rpm = 6200;
+
+    let enteredDrift = false;
+    let peakDrift = 0;
+    for (let i = 0; i < 32; i++) {
+      car.update(1 / 60, { throttle: 0, brake: 0.85, steer: -1, handbrake: 0, clutch: 0 });
+      if (car.isDrifting) enteredDrift = true;
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    expect(enteredDrift).toBe(true);
+    expect(peakDrift).toBeGreaterThan(10);
   });
 });

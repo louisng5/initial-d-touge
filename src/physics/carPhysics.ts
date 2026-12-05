@@ -17,12 +17,12 @@ import {
 
 const GRAVITY = 9.81;
 
-/** Frame-rate independent exponential decay (from drifter/src/utils/physics.js) */
+/** Frame-rate independent exponential decay */
 function expDecay(current: number, target: number, rate: number, dt: number): number {
   return target + (current - target) * Math.exp(-rate * dt);
 }
 
-/** Frame-rate independent lerp factor (from drifter/src/utils/physics.js) */
+/** Frame-rate independent lerp factor */
 function lerpFactor(rate: number, dt: number): number {
   return 1 - Math.exp(-rate * dt);
 }
@@ -58,26 +58,37 @@ export interface CarTelemetry {
   currentCombo: number;
   comboMultiplier: number;
   maxDriftAngle: number;
-  overSpeedChime: boolean; // Iconic AE86 105 km/h warning chime!
-  backfirePulse: number;   // >0 when exhaust pops on high-RPM lift/downshift
-  guardrailImpact: number; // >0 on guardrail contact (for sound/sparks)
+  overSpeedChime: boolean;
+  backfirePulse: number;
+  guardrailImpact: number;
   wheels: WheelState[];
   waterCup: WaterCupState;
 }
 
 /**
- * AE86 Touge Drift Physics Engine — powered by the proven `/Users/louisng/drifter`
- * bicycle-steering + tire-friction-inertia + hysteresis drift state machine + velocity-to-facing
- * grip alignment architecture, upgraded to full 3D Mt. Akina downhill elevation, dynamic 4-wheel
- * weight transfer, Pacejka telemetry readouts, 4A-GE engine/gearbox, and Gutter Hook physics!
+ * Realistic AE86 Touge Drift Physics Engine (240 Hz):
+ *
+ * Combines clean straight-line stability with TRUE FR drifting dynamics:
+ *  1. Real rotational yaw inertia — tail carries physical angular momentum you must catch!
+ *  2. True FR throttle-oversteer — throttle deepens/widens drift angle; lifting settles the rear!
+ *  3. Real trail-braking & weight transfer — braking while turning unloads rear & initiates drifts
+ *     naturally without even touching handbrake!
+ *  4. Counter-steer skill & real spinout risk — overcooking full throttle + turn-in past ~55°
+ *     without counter-steering genuinely spins the tail out!
+ *  5. Authentic Clutch Kick — releasing Shift at high RPM dumps a sharp torque spike to rear axle!
+ *  6. Gutter Hook (水溝蓋跑法) + Fujiwara Water Cup + 4-wheel Pacejka friction-circle telemetry!
+ *
+ * Toggleable between:
+ *  - `sim` ("PRO DRIFT SIM" — default): full realistic yaw inertia, throttle oversteer & counter-steer skill
+ *  - `sat-assist` ("CASUAL DRIFTER"): forgiving drifter arcade model
  */
 export class DriftCarPhysics {
   public readonly spec: CarSpec;
   public engineSpec: EngineSpec;
   public readonly track: TougeTrack;
 
-  // Settings
-  public assistMode: AssistMode = 'sat-assist';
+  // Default to PRO DRIFT SIM for authentic real-racing-game control challenge!
+  public assistMode: AssistMode = 'sim';
   public transmissionMode: TransmissionMode = 'auto';
 
   // World rigid-body state (Three.js Y-up: forward = -Z when yaw = 0)
@@ -91,48 +102,44 @@ export class DriftCarPhysics {
   public yaw = 0;       // rad, CCW from above (+ turns left)
   public pitch = 0;     // rad, + nose up, - nose dive
   public roll = 0;      // rad, + lean right, - lean left
-  public yawRate = 0;   // rad/s
+  public yawRate = 0;   // rad/s (true integrated rotational velocity!)
   public pitchRate = 0;
   public rollRate = 0;
 
-  // Collision angular velocity (from drifter/Car.js)
-  private collisionAngularVel = 0;
-
-  // Road pitch/bank alignment for visual chassis orientation
+  // Road pitch/bank alignment
   public roadPitch = 0;
   public roadRoll = 0;
 
-  // Core Drifter Engine state (1:1 faithful to /Users/louisng/drifter/src/entities/Car.js)
-  public tireFriction = 0;    // 0 = rolling, 1 = full slide (with inertia!)
-  public driftIntensity = 0;  // 0..1 for VFX & audio
-  public steerAngleRad = 0;   // Bicycle model front steering angle (rad, + right / - left)
+  // Tire slip & drift state with inertia
+  public tireFriction = 0;    // 0 = pure rolling grip, 1 = deep slide
+  public driftIntensity = 0;
+  public steerAngleRad = 0;   // Front wheel steering angle (rad, + right / - left)
+  private prevClutch = 0;
+  private clutchKickPulse = 0;
 
-  // Tuned faithfully to /Users/louisng/drifter/src/entities/Car.js:
-  // - Realistic high-speed understeer in normal grip mode (NOT godly on rails — you MUST drift hairpins!)
-  // - Juicy, generous sideways slide in drift mode (low driftGripStrength + 2.75x driftTurnBoost!)
-  private readonly drifterCfg = {
-    scale: 0.105,
-    acceleration: 11.2,           // m/s² punchy AE86 touge pull
-    brakeDecel: 17.5,             // m/s² crisp touge service brakes
-    minSpeedToTurn: 1.0,          // m/s
-    wheelbase: 4.15,              // matches drifter 40px*0.105 => realistic non-drift turning (not godly!)
-    maxSteerAngle: 0.88,          // rad (exact drifter ~0.9 rad)
-    steerRate: 7.5,               // smooth crisp response
-    steerReturnRate: 12.0,        // clean return to center -> goes dead-straight on release
-    steerSpeedDecay: 10.2,        // m/s (exact drifter quadratic decay => high-speed understeer!)
-    rollingResistance: 0.15,      // m/s²
-    airDrag: 0.0092,              // top speed ~124 km/h flat, ~135 km/h downhill
-    sidewaysDragMultiplier: 0.08, // preserves thrilling sideways drift momentum
-    driftActivationThreshold: 0.16, // initiates smoothly on handbrake OR aggressive turn-in
-    driftRecoveryThreshold: 0.08,   // hysteresis keeps drift alive across left->right transitions
-    minDriftSpeed: 5.0,           // m/s (~18 km/h)
-    exitDriftSpeed: 3.0,          // m/s (~11 km/h)
-    frictionBuildRate: 8.0,       // fast slide build-up
-    frictionRecoverRate: 5.5,     // slower grip recovery so slides stay juicy & chainable!
-    driftTurnBoost: 2.75,         // strong reward for drifting: unlocks hairpin rotation!
-    normalGripStrength: 0.085,    // * 60 = 5.1 /s (natural slight slip when pushing hard)
-    driftGripStrength: 0.028,     // * 60 = 1.68 /s (true drifter 0.03 deep sideways slide!)
-    handbrakeDeceleration: 10.5,  // m/s² (exact drifter 100 * 0.105)
+  // Core vehicle tuning
+  private readonly cfg = {
+    acceleration: 11.4,            // m/s²
+    brakeDecel: 17.8,              // m/s²
+    minSpeedToTurn: 0.9,           // m/s
+    wheelbase: 3.9,                // realistic non-drift turning radius (not godly!)
+    maxSteerAngle: 0.86,           // rad (~49° drift lock at slow speed)
+    steerRate: 6.2,                // responsive yet smooth progressive turn-in
+    steerReturnRate: 9.5,          // clean natural self-centering on release
+    steerSpeedDecay: 10.6,         // m/s quadratic high-speed understeer falloff
+    rollingResistance: 0.16,
+    airDrag: 0.0092,
+    sidewaysDragMultiplier: 0.14,  // real sideways tire scrub slows over-fast entries
+    driftActivationThreshold: 0.15,
+    driftRecoveryThreshold: 0.08,
+    minDriftSpeed: 5.0,
+    exitDriftSpeed: 3.0,
+    frictionBuildRate: 8.5,
+    frictionRecoverRate: 5.0,
+    driftTurnBoost: 2.45,
+    normalGripStrength: 0.09,      // * 60 = 5.4 /s
+    driftGripStrength: 0.029,      // * 60 = 1.74 /s (deep sideways drift!)
+    handbrakeDeceleration: 11.2,
     handbrakeFriction: 1.0,
     handbrakeFrictionRate: 16.0,
   };
@@ -149,7 +156,7 @@ export class DriftCarPhysics {
   public steerInputFiltered = 0;
   public effectiveSteer = 0;
 
-  // Filtered accelerations (for telemetry, weight transfer & water cup)
+  // Accelerations (for weight transfer, pitch/roll & water cup)
   public latG = 0;
   public longG = 0;
   private prevLatG = 0;
@@ -188,7 +195,7 @@ export class DriftCarPhysics {
   public isDrifting = false;
   public isGutterHooked = false;
 
-  // Fixed sub-stepping accumulator (240 Hz!)
+  // Fixed 240Hz sub-stepping
   private accumulator = 0;
   public static readonly FIXED_DT = 1 / 240;
 
@@ -269,11 +276,12 @@ export class DriftCarPhysics {
     this.yawRate = 0;
     this.pitchRate = 0;
     this.rollRate = 0;
-    this.collisionAngularVel = 0;
     this.tireFriction = 0;
     this.driftIntensity = 0;
     this.isDrifting = false;
     this.steerAngleRad = 0;
+    this.prevClutch = 0;
+    this.clutchKickPulse = 0;
     this.rpm = this.engineSpec.idleRpm;
     this.gear = 1;
     this.shiftCooldown = 0;
@@ -362,8 +370,9 @@ export class DriftCarPhysics {
   }
 
   /**
-   * Single 240Hz sub-step powered by `/Users/louisng/drifter` Car.js core drift dynamics
-   * + 3D Akina elevation/gutter hook + live 4-wheel Pacejka telemetry & suspension!
+   * Single 240Hz physics sub-step.
+   * In PRO DRIFT SIM (`assistMode === 'sim'`), true FR rotational inertia, throttle oversteer,
+   * trail-braking weight transfer, clutch-kick shock, and counter-steer balancing are active!
    */
   public step(dt: number, rawInput: ControlInput) {
     const throttle = Math.max(0, Math.min(1, rawInput.throttle));
@@ -371,9 +380,9 @@ export class DriftCarPhysics {
     const handbrake = Math.max(0, Math.min(1, rawInput.handbrake));
     const clutch = Math.max(0, Math.min(1, rawInput.clutch));
     const steerInput = Math.max(-1, Math.min(1, rawInput.steer));
-    const cfg = this.drifterCfg;
+    const cfg = this.cfg;
+    const isProSim = this.assistMode === 'sim';
 
-    // Facing unit vectors before steering (Three.js: forward = -Z when yaw = 0)
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
     const rightX = Math.cos(this.yaw);
@@ -383,14 +392,37 @@ export class DriftCarPhysics {
     const vFwdBefore = this.vx * fwdX + this.vz * fwdZ;
     const vRightBefore = this.vx * rightX + this.vz * rightZ;
 
+    // Body slip angle beta: + when velocity is to car's right (nose pointing LEFT -> Left drift!)
+    const betaBefore = currentSpeed > 1.8 ? Math.atan2(vRightBefore, Math.max(1.2, Math.abs(vFwdBefore))) : 0;
+    const absBetaBefore = Math.abs(betaBefore);
+
     // Exhaust backfire pop on high-RPM throttle lift
     if (this.prevThrottle > 0.72 && throttle < 0.15 && this.rpm > this.engineSpec.redlineRpm * 0.68) {
       this.backfirePulse = 1.0;
     }
     this.prevThrottle = throttle;
 
+    // Detect authentic Clutch Kick release (releasing Shift while revving on throttle!)
+    if (this.prevClutch > 0.5 && clutch <= 0.5 && throttle > 0.35 && this.rpm > this.engineSpec.redlineRpm * 0.52) {
+      this.clutchKickPulse = 1.0;
+    }
+    this.prevClutch = clutch;
+    this.clutchKickPulse = Math.max(0, this.clutchKickPulse - dt * 2.8);
+
     // =========================================================================
-    // 1. HANDBRAKE & TIRE FRICTION INERTIA (EXACT /Users/louisng/drifter/Car.js)
+    // 1. DYNAMIC WEIGHT TRANSFER FACTOR (TRAIL BRAKING & LIFT-OFF OVERSTEER!)
+    // Braking shifts weight FORWARD onto front tires -> sharper front bite + lighter rear!
+    // =========================================================================
+    const frontLoadBias = Math.max(-0.35, Math.min(0.45, -this.longG * 0.38)); // + under braking, - under accel
+    const trailBraking = brake > 0.15 && Math.abs(steerInput) > 0.15 && currentSpeed > 7.0;
+
+    // =========================================================================
+    // 2. TIRE FRICTION INERTIA & REALISTIC DRIFT INITIATION
+    // Drift can be initiated by:
+    //  - Handbrake (Space)
+    //  - Trail Braking (S + Turn -> weight shifts off rear!)
+    //  - Clutch Kick (Rev with Shift, then dump clutch!)
+    //  - High-throttle Power-Over in lower gears while turning hard!
     // =========================================================================
     const handbrakeActive = handbrake > 0.2 && currentSpeed > 0.5;
     let targetFriction = 0;
@@ -398,30 +430,38 @@ export class DriftCarPhysics {
     if (handbrakeActive) {
       targetFriction = cfg.handbrakeFriction;
       this.tireFriction = expDecay(this.tireFriction, targetFriction, cfg.handbrakeFrictionRate, dt);
-    } else if (clutch > 0.5 && throttle > 0.4 && currentSpeed > cfg.minDriftSpeed) {
-      // Clutch kick: kicks rear tires loose smoothly into drift state!
-      targetFriction = 0.72;
-      this.tireFriction = expDecay(this.tireFriction, targetFriction, 10.0, dt);
+    } else if (this.clutchKickPulse > 0.15 && currentSpeed > cfg.minDriftSpeed) {
+      targetFriction = Math.max(0.78, Math.sin(absBetaBefore));
+      this.tireFriction = expDecay(this.tireFriction, targetFriction, 14.0, dt);
     } else if (currentSpeed > 0.5) {
-      // Angle between velocity vector and nose facing vector
-      const slipAngleRad = Math.atan2(vRightBefore, vFwdBefore);
-      let absAngle = Math.abs(slipAngleRad);
-      if (absAngle > Math.PI * 0.5) absAngle = Math.PI - absAngle;
-      targetFriction = Math.sin(absAngle);
+      let slipAngle = absBetaBefore;
+      if (slipAngle > Math.PI * 0.5) slipAngle = Math.PI - slipAngle;
+      targetFriction = Math.sin(slipAngle);
+
+      // Trail braking unloads rear tires -> naturally builds rear slip without needing handbrake!
+      if (isProSim && trailBraking) {
+        targetFriction = Math.max(targetFriction, 0.26 + brake * 0.28);
+      }
+      // Power-oversteer: full throttle in 1st–3rd gear while already turning builds rear wheelspin!
+      const lowGearPower = this.gear >= 1 && this.gear <= 3 ? 1.15 - (this.gear - 1) * 0.22 : 0.45;
+      if (isProSim && throttle > 0.65 && Math.abs(steerInput) > 0.35 && currentSpeed > 8.0) {
+        const powerSlip = throttle * lowGearPower * (0.14 + Math.min(0.45, absBetaBefore * 0.8));
+        targetFriction = Math.max(targetFriction, powerSlip);
+      }
 
       if (targetFriction > this.tireFriction) {
         this.tireFriction = expDecay(this.tireFriction, targetFriction, cfg.frictionBuildRate, dt);
       } else {
-        this.tireFriction = expDecay(this.tireFriction, targetFriction, cfg.frictionRecoverRate, dt);
+        // Off-throttle recovers rear grip faster; full throttle keeps rear tires spinning!
+        const recRate = isProSim ? cfg.frictionRecoverRate * (1.25 - throttle * 0.58) : cfg.frictionRecoverRate;
+        this.tireFriction = expDecay(this.tireFriction, targetFriction, recRate, dt);
       }
     } else {
       this.tireFriction = expDecay(this.tireFriction, 0, cfg.frictionRecoverRate, dt);
     }
     this.tireFriction = Math.max(0, Math.min(1, this.tireFriction));
 
-    // =========================================================================
-    // 2. DRIFT STATE MACHINE WITH HYSTERESIS (EXACT drifter/Car.js)
-    // =========================================================================
+    // Drift state machine with hysteresis
     if (!this.isDrifting) {
       if (this.tireFriction > cfg.driftActivationThreshold && currentSpeed > cfg.minDriftSpeed) {
         this.isDrifting = true;
@@ -434,39 +474,99 @@ export class DriftCarPhysics {
     this.driftIntensity = this.isDrifting ? this.tireFriction : 0;
 
     // =========================================================================
-    // 3. FRONT-WHEEL BICYCLE STEERING (EXACT drifter/Car.js!)
-    // - Quadratic speed decay keeps high-speed driving calm & accurate
-    // - Fast clean return to 0 on release -> ZERO oscillation, goes dead straight!
-    // - 2.3x driftTurnBoost during drifts -> whip & carve tight hairpins effortlessly!
+    // 3. STEERING + REALISTIC ROTATIONAL YAW INERTIA & THROTTLE OVERSTEER!
     // =========================================================================
     const speedFactor =
       1 / (1 + (currentSpeed * currentSpeed) / (cfg.steerSpeedDecay * cfg.steerSpeedDecay));
-    const maxSteer = cfg.maxSteerAngle * speedFactor;
-    const targetSteer = steerInput * maxSteer;
-    const rate = Math.abs(steerInput) > 0.05 ? cfg.steerRate : cfg.steerReturnRate;
-    this.steerAngleRad = expDecay(this.steerAngleRad, targetSteer, rate, dt);
+    // Trail braking loads front tires -> sharper front bite (+25% turn-in)!
+    const frontBiteBonus = isProSim ? 1 + Math.max(0, frontLoadBias) * 0.45 : 1.0;
+    const maxSteer = Math.min(cfg.maxSteerAngle, cfg.maxSteerAngle * speedFactor * frontBiteBonus);
+
+    // Subtle natural pneumatic-trail self-aligning feel when hands are off wheel during a drift
+    // (small ~22% feedback, NOT autopilot — you STILL must actively counter-steer to catch big slides!)
+    const subtleSat =
+      isProSim && Math.abs(steerInput) < 0.05 && this.isDrifting && absBetaBefore > 0.18
+        ? Math.max(-0.45, Math.min(0.45, betaBefore * 0.24))
+        : 0;
+
+    const targetSteer = steerInput * maxSteer + subtleSat;
+    const sRate = Math.abs(steerInput) > 0.05 ? cfg.steerRate : cfg.steerReturnRate;
+    this.steerAngleRad = expDecay(this.steerAngleRad, targetSteer, sRate, dt);
 
     this.steerInputFiltered = maxSteer > 1e-4 ? Math.max(-1, Math.min(1, this.steerAngleRad / maxSteer)) : 0;
     this.effectiveSteer = Math.max(-1, Math.min(1, this.steerAngleRad / this.spec.maxSteerRad));
 
-    // Bicycle model yaw rate: omega = (forwardSpeed / wheelbase) * tan(steerAngle) * driftBoost
-    // Sign in Three.js: +steerAngle (right) decreases yaw (-yawRate), -steerAngle (left) increases yaw (+yawRate)
-    let steerYawRate = 0;
+    // Compute desired yaw rate from front steering + REAL FR OVERSTEER DYNAMICS!
     if (Math.abs(vFwdBefore) > cfg.minSpeedToTurn) {
       const driftBoost = this.isDrifting ? cfg.driftTurnBoost : 1.0;
-      steerYawRate = -((vFwdBefore / cfg.wheelbase) * Math.tan(this.steerAngleRad) * driftBoost);
-      this.yaw += steerYawRate * dt;
+      const steerYawTarget = -((vFwdBefore / cfg.wheelbase) * Math.tan(this.steerAngleRad) * driftBoost);
+
+      if (isProSim) {
+        // --- PRO DRIFT SIM: TRUE ROTATIONAL INERTIA + FR THROTTLE OVERSTEER + COUNTER-STEER! ---
+        let oversteerYawAccel = 0;
+
+        // A. FR Throttle Oversteer (Throttle is your second steering wheel!):
+        //    Pressing throttle while sliding pushes the tail WIDER (same yaw sign as betaBefore:
+        //    Left drift has betaBefore > 0 -> oversteer pushes +yawRate further left!).
+        //    Counter-steering RIGHT (+steer) opposes +yawRate to catch & hold the exact drift angle!
+        if (this.isDrifting && absBetaBefore > 0.09) {
+          const slideSign = Math.sign(betaBefore); // +1 during Left drift, -1 during Right drift
+          const gearPower = this.gear >= 1 && this.gear <= 3 ? 1.15 - (this.gear - 1) * 0.22 : 0.45;
+          // Power oversteer grows with throttle & drift angle; lifting off throttle kills it!
+          const powerOver =
+            slideSign *
+            throttle *
+            gearPower *
+            Math.min(1.5, absBetaBefore / 0.42) *
+            4.8;
+          // Clutch kick dumps a sharp instantaneous tail-whip impulse!
+          const kickImpulse = slideSign * this.clutchKickPulse * 6.5;
+
+          // Natural rear restoring moment when OFF throttle (lifting off settles & straightens the car!)
+          const offThrottleRestore =
+            -slideSign * (1.0 - throttle) * Math.min(1.0, absBetaBefore / 0.4) * 3.4;
+
+          // Real spinout instability past ~48° (0.84 rad) if driver fails to counter-steer or lift!
+          const spinInstability =
+            absBetaBefore > 0.82 && throttle > 0.25
+              ? slideSign * (absBetaBefore - 0.82) * (5.5 + throttle * 5.0)
+              : 0;
+
+          oversteerYawAccel = powerOver + kickImpulse + offThrottleRestore + spinInstability;
+        }
+
+        // B. Trail-braking weight-transfer yaw kick (braking while turning rotates rear cleanly!)
+        if (trailBraking) {
+          oversteerYawAccel += -Math.sign(steerInput) * brake * Math.abs(steerInput) * 3.2;
+        }
+
+        // C. Real Rotational Inertia Integration:
+        //    - In normal straight/grip driving: crisp 11.5/s tracking -> rock-solid arrow-straight!
+        //    - During a drift: slower 4.8/s rotational inertia -> you FEEL the heavy tail swinging
+        //      and MUST time your counter-steer & throttle modulation to hold a clean arc!
+        const yawResponseRate = this.isDrifting ? 4.8 : 11.5;
+        const steerTorqueAccel = (steerYawTarget - this.yawRate) * yawResponseRate;
+
+        // Extra counter-steer bite: actively steering opposite to the slide gives crisp catching authority
+        const isCounterSteering = this.isDrifting && steerInput * betaBefore > 0.08;
+        const counterSteerBonus = isCounterSteering
+          ? -Math.sign(betaBefore) * Math.abs(steerInput) * 3.8
+          : 0;
+
+        this.yawRate += (steerTorqueAccel + oversteerYawAccel + counterSteerBonus) * dt;
+        // Physical clamp (prevents numerical infinity on wild spinouts)
+        this.yawRate = Math.max(-5.8, Math.min(5.8, this.yawRate));
+      } else {
+        // --- CASUAL DRIFTER MODE (original forgiving drifter/Car.js instant yaw) ---
+        this.yawRate = steerYawTarget;
+      }
+
+      this.yaw += this.yawRate * dt;
+    } else {
+      this.yawRate = expDecay(this.yawRate, 0, 14.0, dt);
     }
 
-    // Apply collision angular velocity with smooth damping
-    if (Math.abs(this.collisionAngularVel) > 0.001) {
-      this.yaw += this.collisionAngularVel * dt;
-      const angDamp = currentSpeed > cfg.minDriftSpeed ? 3.5 : 7.0;
-      this.collisionAngularVel *= Math.exp(-angDamp * dt);
-    }
-    this.yawRate = steerYawRate + this.collisionAngularVel;
-
-    // Recalculate facing vectors AFTER steering (CRITICAL — exact drifter/Car.js order!)
+    // Recalculate facing vectors AFTER yaw integration
     const newFwdX = -Math.sin(this.yaw);
     const newFwdZ = -Math.cos(this.yaw);
     const newRightX = Math.cos(this.yaw);
@@ -475,9 +575,10 @@ export class DriftCarPhysics {
     // =========================================================================
     // 4. ACCELERATION ALONG NOSE + DOWNHILL GRADE + BRAKING
     // =========================================================================
-    // Engine power multiplier: Group A 11,000 RPM engine pulls ~26% harder!
     const powerScale = this.engineSpec.id === 'group-a-20v' ? 1.26 : 1.0;
-    const effectiveAccel = cfg.acceleration * powerScale * (clutch > 0.5 ? 0.15 : 1.0);
+    // Slight wheelspin thrust loss at extreme slip angles (>50° spinout) so spinning actually costs speed!
+    const spinTractionLoss = isProSim && absBetaBefore > 0.85 ? Math.max(0.35, 1 - (absBetaBefore - 0.85) * 0.9) : 1.0;
+    const effectiveAccel = cfg.acceleration * powerScale * spinTractionLoss * (clutch > 0.5 ? 0.12 : 1.0);
 
     if (throttle > 0.02) {
       this.vx += newFwdX * effectiveAccel * throttle * dt;
@@ -487,39 +588,51 @@ export class DriftCarPhysics {
     if (brake > 0.02) {
       const vFwdNow = this.vx * newFwdX + this.vz * newFwdZ;
       if (vFwdNow > 0.35) {
-        // Service brakes slow cleanly along current travel direction
         const decel = Math.min(cfg.brakeDecel * brake * dt, vFwdNow);
         this.vx -= newFwdX * decel;
         this.vz -= newFwdZ * decel;
       } else {
-        // Reverse when stopped
         this.vx -= newFwdX * (cfg.acceleration * 0.45) * brake * dt;
         this.vz -= newFwdZ * (cfg.acceleration * 0.45) * brake * dt;
       }
     }
 
-    // Subtle realistic downhill Mt. Akina slope pull (when rolling/accelerating)
+    // Real Mt. Akina downhill slope pull
     this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
     this.trackHintIdx = this.trackProj.index;
     if (currentSpeed > 0.8 || throttle > 0.05) {
-      const slopePull = -this.trackProj.grade * 2.1; // ~0.14 m/s² on 6.5% downhill
+      const slopePull = -this.trackProj.grade * 2.4;
       this.vx += this.trackProj.fx * slopePull * dt;
       this.vz += this.trackProj.fz * slopePull * dt;
     }
 
     // =========================================================================
-    // 5. GRIP: VELOCITY ALIGNMENT TO FACING DIRECTION (EXACT drifter/Car.js!)
-    // Normal: fast alignment (6.0/s) -> crisp, tight turning
-    // Drift: smooth slow alignment (1.8/s) -> silky slide that carves into nose direction!
-    // Handbrake: NO grip alignment -> rear tires locked, instant clean initiation!
+    // 5. DYNAMIC LATERAL GRIP (MODULATED BY THROTTLE, BRAKE, SURFACE & GUTTER!)
+    // - Off-throttle in drift -> tires bite harder (grip ~2.4/s), helping settle/exit!
+    // - Full throttle in drift -> rear wheels spin (grip drops to ~1.3/s), letting tail sweep wide!
+    // - Dusty outer shoulder -> lower grip!
+    // - Active Hairpin Gutter Hook -> extra centripetal grip pulling tightly around apex!
     // =========================================================================
     const speedAfterAccel = Math.hypot(this.vx, this.vz);
     if (speedAfterAccel > 0.15 && !handbrakeActive) {
       const lateralSpeed = this.vx * newRightX + this.vz * newRightZ;
-      // Slightly firmer grip when hooked in an active Akina drainage gutter!
-      const gutterGripBonus = this.isGutterHooked ? 1.15 : 0.0;
-      const gripRate =
-        (this.isDrifting ? cfg.driftGripStrength : cfg.normalGripStrength) * 60 + gutterGripBonus;
+
+      const onShoulder = Math.abs(this.trackProj.lateralOffset) > this.track.data.roadHalfWidth + 0.25 && !this.isGutterHooked;
+      const surfaceGripMult = onShoulder ? 0.68 : 1.0;
+      const gutterGripBonus = this.isGutterHooked ? 1.35 : 0.0;
+
+      let baseGrip = this.isDrifting ? cfg.driftGripStrength : cfg.normalGripStrength;
+      if (isProSim) {
+        if (this.isDrifting) {
+          // Throttle modulates rear lateral grip: full throttle = slipperier/wider; lift-off = grips up!
+          baseGrip = cfg.driftGripStrength * (1.28 - throttle * 0.48);
+        } else if (trailBraking) {
+          // Weight shifted off rear under trail braking -> rear steps out smoothly!
+          baseGrip *= 0.62;
+        }
+      }
+
+      const gripRate = baseGrip * 60 * surfaceGripMult + gutterGripBonus;
       const gripFactor = lerpFactor(gripRate, dt);
       const lateralReduction = lateralSpeed * gripFactor;
       this.vx -= newRightX * lateralReduction;
@@ -527,7 +640,7 @@ export class DriftCarPhysics {
     }
 
     // =========================================================================
-    // 6. DRAG & HANDBRAKE DECELERATION (EXACT drifter/Car.js)
+    // 6. DRAG, SIDEWAYS TIRE SCRUB & HANDBRAKE DECELERATION
     // =========================================================================
     const speedForDrag = Math.hypot(this.vx, this.vz);
     if (speedForDrag > 0.05) {
@@ -535,12 +648,14 @@ export class DriftCarPhysics {
       const ny = this.vz / speedForDrag;
       const rollingForce = cfg.rollingResistance;
       const airDragForce = cfg.airDrag * speedForDrag * speedForDrag;
+      // Deeper drift angles scrub more speed (realistic lateral tire friction!)
+      const angleScrub = isProSim && this.isDrifting ? Math.sin(absBetaBefore) * speedForDrag * 0.16 : 0;
       let totalDrag: number;
       if (handbrakeActive) {
         totalDrag = rollingForce + airDragForce + cfg.handbrakeDeceleration * handbrake;
       } else {
         const dragMult = 1 + this.tireFriction * cfg.sidewaysDragMultiplier;
-        totalDrag = (rollingForce + airDragForce) * dragMult;
+        totalDrag = (rollingForce + airDragForce) * dragMult + angleScrub;
       }
       const totalDecel = Math.min(totalDrag * dt, speedForDrag);
       this.vx -= nx * totalDecel;
@@ -572,10 +687,11 @@ export class DriftCarPhysics {
         const restitution = 0.22;
         this.vx -= postProj.rx * side * vn * (1 + restitution);
         this.vz -= postProj.rz * side * vn * (1 + restitution);
-        this.vx *= 0.96;
-        this.vz *= 0.96;
+        this.vx *= 0.94;
+        this.vz *= 0.94;
+        this.yawRate *= 0.45;
 
-        // Smooth wall glance-off: align nose gently along track tangent so you never get wedged
+        // Smooth wall glance-off along track tangent so you never get wedged at 1 km/h
         const trackYaw = -Math.atan2(postProj.fx, -postProj.fz);
         let yawDiff = trackYaw - this.yaw;
         while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
@@ -584,9 +700,9 @@ export class DriftCarPhysics {
 
         if (vn > 1.5) {
           this.guardrailImpact = Math.min(1.0, vn / 12.0);
-          if (vn > 5.0) {
+          if (vn > 4.5) {
             this.isDrifting = false;
-            this.tireFriction *= 0.5;
+            this.tireFriction *= 0.45;
             this.currentCombo = 0;
             this.comboMultiplier = 1.0;
           }
@@ -606,7 +722,6 @@ export class DriftCarPhysics {
     const vRightAfter = this.vx * finalRightX + this.vz * finalRightZ;
     const finalSpeed = Math.hypot(this.vx, this.vz);
 
-    // Track elevation & banking smoothly
     const carAlignDot = finalFwdX * postProj.fx + finalFwdZ * postProj.fz;
     const carCrossDot = finalRightX * postProj.fx + finalRightZ * postProj.fz;
     const targetRoadPitch = postProj.grade * carAlignDot - Math.sin(postProj.bank) * (-carCrossDot);
@@ -614,7 +729,6 @@ export class DriftCarPhysics {
     this.roadPitch = expDecay(this.roadPitch, targetRoadPitch, 18, dt);
     this.roadRoll = expDecay(this.roadRoll, targetRoadRoll, 18, dt);
 
-    // Query road & drainage gutter height at all 4 wheels
     const surfaces = this.wheels.map((w) => {
       const alongFwd = -w.localZ;
       w.worldX = this.x + finalRightX * w.localX + finalFwdX * alongFwd;
@@ -633,8 +747,7 @@ export class DriftCarPhysics {
       if (this.vy < 0) this.vy = 0;
     }
 
-    // Instantaneous G-forces in car frame (for weight transfer, pitch/roll & Fujiwara water cup)
-    // Centripetal acceleration = vFwd * (-yawRate) along +right, plus dvRight/dt
+    // Instantaneous G-forces for weight transfer, pitch/roll & Fujiwara water cup
     const rawLongG = ((vFwdAfter - this.prevVFwd) / dt) / GRAVITY;
     const rawLatG = ((vRightAfter - this.prevVRight) / dt - vFwdAfter * this.yawRate) / GRAVITY;
     this.prevVFwd = vFwdAfter;
@@ -645,13 +758,13 @@ export class DriftCarPhysics {
     this.longG = expDecay(this.longG, Math.max(-2.2, Math.min(2.2, rawLongG)), 14, dt);
     this.latG = expDecay(this.latG, Math.max(-2.4, Math.min(2.4, rawLatG)), 14, dt);
 
-    // Visual chassis pitch (brake dive / accel squat) & roll (body lean in corners)
-    const targetPitch = Math.max(-0.065, Math.min(0.065, this.longG * 0.032));
-    const targetRoll = Math.max(-0.095, Math.min(0.095, -this.latG * 0.045));
-    this.pitch = expDecay(this.pitch, targetPitch, 11, dt);
-    this.roll = expDecay(this.roll, targetRoll, 11, dt);
+    // Dynamic chassis pitch & roll
+    const targetPitch = Math.max(-0.07, Math.min(0.07, this.longG * 0.036));
+    const targetRoll = Math.max(-0.10, Math.min(0.10, -this.latG * 0.048));
+    this.pitch = expDecay(this.pitch, targetPitch, 10, dt);
+    this.roll = expDecay(this.roll, targetRoll, 10, dt);
 
-    // Dynamic 4-wheel vertical loads (weight transfer!)
+    // Dynamic 4-wheel vertical loads
     const totalWeight = this.spec.mass * GRAVITY;
     const frontStaticShare = this.spec.rearAxleZ / this.spec.wheelbase;
     const rearStaticShare = 1 - frontStaticShare;
@@ -664,14 +777,13 @@ export class DriftCarPhysics {
       rearStaticShare * totalWeight * 0.5 + longTransfer * 0.5 + latTransfer * 0.47,
     ];
 
-    // Visual front wheel steering angle (clamped nicely for visual realism)
-    const visualSteer = Math.max(-0.72, Math.min(0.72, this.steerAngleRad));
+    // Visual front wheel steering angle (shows subtle natural counter-steer visually during drifts!)
+    const visualSteer = Math.max(-0.74, Math.min(0.74, this.steerAngleRad));
     this.wheels[0].steerAngle = visualSteer;
     this.wheels[1].steerAngle = visualSteer;
     this.wheels[2].steerAngle = 0;
     this.wheels[3].steerAngle = 0;
 
-    // Gutter Hook Physics (水溝蓋跑法) + per-wheel Pacejka telemetry & smoke/skid signals
     let gutterWheelsCount = 0;
     let totalGutterForce = 0;
     const beta = finalSpeed > 2.0 ? Math.atan2(vRightAfter, Math.max(1.2, Math.abs(vFwdAfter))) : 0;
@@ -687,10 +799,12 @@ export class DriftCarPhysics {
       w.inGutter = surf.inGutter;
       w.worldY = surf.groundY + tireSpec.radius;
 
-      // Suspension visual compression
       const alongFwd = -w.localZ;
       const gutterDroop = surf.inGutter ? -0.024 : 0;
-      const targetComp = Math.max(0.01, Math.min(this.spec.suspMaxTravel, 0.072 - this.pitch * alongFwd + this.roll * w.localX + gutterDroop));
+      const targetComp = Math.max(
+        0.01,
+        Math.min(this.spec.suspMaxTravel, 0.072 - this.pitch * alongFwd + this.roll * w.localX + gutterDroop)
+      );
       w.compressionVel = (targetComp - w.compression) / dt;
       w.compression = targetComp;
 
@@ -705,25 +819,22 @@ export class DriftCarPhysics {
           const hookMag = Math.min(w.loadFz * 1.15, w.loadFz * 0.78 * surf.gutterPenetration + finalSpeed * 45);
           w.gutterForce = hookMag;
           totalGutterForce += hookMag;
-          // Apply real inward centripetal pull toward the hairpin apex!
           const pullAccel = (hookMag / this.spec.mass) * 0.45;
           this.vx += surf.gutterWallForceDirX * pullAccel * dt;
           this.vz += surf.gutterWallForceDirZ * pullAccel * dt;
         }
       }
 
-      // Wheel angular spin (locks under handbrake, spins faster on rear drift throttle)
       const baseOmega = vFwdAfter / tireSpec.radius;
       if (!w.isFront && handbrakeActive) {
         w.omega = expDecay(w.omega, 0, 28, dt);
-      } else if (!w.isFront && this.isDrifting && throttle > 0.3) {
-        w.omega = baseOmega * (1 + 0.25 * throttle);
+      } else if (!w.isFront && this.isDrifting && throttle > 0.25) {
+        w.omega = baseOmega * (1 + 0.35 * throttle);
       } else {
         w.omega = baseOmega;
       }
       w.spinAngle += w.omega * dt;
 
-      // Compute authentic Pacejka combined-slip telemetry for HUD friction circles & tire heat!
       const vWheelFwd = vFwdAfter + this.yawRate * w.localX;
       const vWheelRight = vRightAfter + this.yawRate * w.localZ;
       const cosD = Math.cos(w.steerAngle);
@@ -739,18 +850,18 @@ export class DriftCarPhysics {
       w.sat = pRes.sat;
       w.muEffective = pRes.muEff;
 
-      // Tire heat & drift smoke/skid intensity driven directly by drifter's driftIntensity + handbrake!
       const isRear = !w.isFront;
       const skid =
         finalSpeed > 3.5
           ? Math.min(
               1,
-              (this.isDrifting ? this.driftIntensity * (isRear ? 1.1 : 0.45) : 0) +
-                (handbrakeActive && isRear ? 0.85 : 0)
+              (this.isDrifting ? this.driftIntensity * (isRear ? 1.15 : 0.45) : 0) +
+                (handbrakeActive && isRear ? 0.85 : 0) +
+                (this.clutchKickPulse > 0.2 && isRear ? 0.65 : 0)
             )
           : 0;
       w.skidIntensity = skid;
-      const heatRate = skid * 12.0;
+      const heatRate = skid * 12.5;
       const coolRate = (w.tireTemp - 48) * (0.06 + finalSpeed * 0.002);
       w.tireTemp = Math.max(38, Math.min(125, w.tireTemp + (heatRate - coolRate) * dt));
     }
@@ -758,7 +869,7 @@ export class DriftCarPhysics {
     this.isGutterHooked = gutterWheelsCount > 0 && totalGutterForce > 400;
 
     // =========================================================================
-    // 9. AUTHENTIC 4A-GE ENGINE RPM & 5-SPEED GEARBOX (FOR AUDIO & TACHOMETER!)
+    // 9. AUTHENTIC 4A-GE ENGINE RPM & 5-SPEED GEARBOX
     // =========================================================================
     this.shiftCooldown = Math.max(0, this.shiftCooldown - dt);
     const absSpeed = Math.abs(vFwdAfter);
@@ -787,11 +898,9 @@ export class DriftCarPhysics {
     const wheelRpm = (absSpeed / this.spec.rearTire.radius) * (30 / Math.PI);
     let targetRpm = Math.max(this.engineSpec.idleRpm, wheelRpm * ratio);
     if (clutch > 0.5) {
-      // Clutch kick spikes engine RPM toward redline!
       targetRpm = this.engineSpec.idleRpm + throttle * (this.engineSpec.redlineRpm - this.engineSpec.idleRpm);
     } else if (this.isDrifting && throttle > 0.2) {
-      // Slight wheelspin RPM flare while drifting on throttle
-      targetRpm = Math.min(this.engineSpec.redlineRpm * 0.98, targetRpm * (1 + 0.14 * throttle));
+      targetRpm = Math.min(this.engineSpec.redlineRpm * 0.98, targetRpm * (1 + 0.18 * throttle));
     } else if (absSpeed < 2.0 && throttle > 0.05) {
       targetRpm = Math.max(targetRpm, this.engineSpec.idleRpm + throttle * 2400);
     }
@@ -803,7 +912,7 @@ export class DriftCarPhysics {
     );
 
     // =========================================================================
-    // 10. FUJIWARA PAPER CUP WATER PHYSICS (2D Damped Slosh Pendulum)
+    // 10. FUJIWARA PAPER CUP WATER PHYSICS
     // =========================================================================
     const jerkLat = (this.latG - this.prevLatG) / dt;
     const jerkLong = (this.longG - this.prevLongG) / dt;
