@@ -97,6 +97,7 @@ export class JoltDriftCar {
   private lastBrake = 0;
   private lastHandbrake = 0;
   private lastClutch = 0;
+  private handbrakeHoldTimer = 0;
   public backfirePulse = 0;
   public guardrailImpact = 0;
   private prevGear = 1;
@@ -578,10 +579,10 @@ export class JoltDriftCar {
     // WheeledVehicleControllerSettings: Authentic AE86 4A-GE FR Drivetrain + 2-Way LSD!
     const controllerSettings = new Jolt.WheeledVehicleControllerSettings();
 
-    // 4A-GE Engine settings
+    // 4A-GE Engine settings (authentic tuned 16V Touge 4A-GE: planted on straights, breaks rear loose cleanly in corners!)
     controllerSettings.mEngine.mMinRPM = this.engineSpec.idleRpm;
     controllerSettings.mEngine.mMaxRPM = this.engineSpec.limiterRpm;
-    controllerSettings.mEngine.mMaxTorque = 310.0; // Tuned JDM Touge 4A-GE (breaks rear loose crisply in 2nd gear!)
+    controllerSettings.mEngine.mMaxTorque = 248.0;
     controllerSettings.mEngine.mInertia = 0.28;
     controllerSettings.mEngine.mAngularDamping = 0.25;
     controllerSettings.mEngine.mNormalizedTorque.Clear();
@@ -655,9 +656,12 @@ export class JoltDriftCar {
       const absAlpha = Math.abs(inLateralSlip); // radians
       const isRear = wheelIndex >= 2;
 
-      // Kamm circle: longitudinal wheelspin / lockup eats into lateral grip (stronger on rear drift tires!)
-      const kammKappaRef = isRear ? 0.24 : 0.42;
-      const latScale = Math.max(isRear ? 0.26 : 0.40, 1.0 / Math.hypot(1.0, absKappa / kammKappaRef));
+      // Kamm circle with realistic 0.12 peak-traction deadzone:
+      // Normal full-throttle acceleration stays 100% planted (no straight-line fishtailing!),
+      // while wheelspin (>0.12) or handbrake lockup (1.0) progressively releases rear lateral grip for smooth FR drifts!
+      const excessKappa = Math.max(0, absKappa - 0.10);
+      const kammKappaRef = isRear ? 0.13 : 0.42;
+      const latScale = Math.max(isRear ? 0.26 : 0.40, 1.0 / Math.hypot(1.0, excessKappa / kammKappaRef));
       // Large slip angles also modestly trade off longitudinal traction
       const longScale = Math.max(0.55, 1.0 / Math.hypot(1.0, absAlpha / 0.55));
 
@@ -678,13 +682,13 @@ export class JoltDriftCar {
     if (id === 'group-a-20v') {
       eng.mMinRPM = 1350;
       eng.mMaxRPM = 11200;
-      eng.mMaxTorque = 390.0;
+      eng.mMaxTorque = 315.0;
       trans.mShiftUpRPM = 10200;
       trans.mShiftDownRPM = 4800;
     } else {
       eng.mMinRPM = 1000;
       eng.mMaxRPM = 8000;
-      eng.mMaxTorque = 310.0;
+      eng.mMaxTorque = 248.0;
       trans.mShiftUpRPM = 7100;
       trans.mShiftDownRPM = 3200;
     }
@@ -777,6 +781,7 @@ export class JoltDriftCar {
     this.prevVRight = 0;
     this.backfirePulse = 0;
     this.guardrailImpact = 0;
+    this.handbrakeHoldTimer = 0;
     this.trackProj = p;
     this.trackHintIdx = p.index;
 
@@ -882,11 +887,12 @@ export class JoltDriftCar {
     const steerRate = Math.abs(rawSteer) > 0.05 ? 6.5 : 10.5;
     this.steerInputFiltered = expDecay(this.steerInputFiltered, rawSteer, steerRate, dt);
 
-    // Speed-sensitive steering range so keyboard arrows don't slam 42° lock at 110 km/h,
-    // while giving FULL 42° counter-steer lock whenever catching a slide!
+    // Speed-sensitive steering range so keyboard arrows stay smooth at high speed,
+    // while progressively unlocking full 42° counter-steer lock during real drifts (> 13°)!
     const baseSpeedFactor = 0.26 + 0.74 / (1.0 + (speed / 16.0) * (speed / 16.0));
-    const isCounterSteering = Math.abs(beta) > 0.12 && this.steerInputFiltered * beta > 0;
-    const speedFactor = isCounterSteering ? Math.max(baseSpeedFactor, 0.92) : baseSpeedFactor;
+    const isCounterSteering = Math.abs(beta) > 0.22 && this.steerInputFiltered * beta > 0;
+    const csBlend = isCounterSteering ? Math.min(1, (Math.abs(beta) - 0.22) / 0.28) : 0;
+    const speedFactor = baseSpeedFactor + (Math.max(baseSpeedFactor, 0.90) - baseSpeedFactor) * csBlend;
     let joltRightInput = this.steerInputFiltered * speedFactor;
 
     if (this.assistMode === 'sat-assist' && vFwd > 3.0) {
@@ -909,10 +915,16 @@ export class JoltDriftCar {
       joltBrake = 0;
     }
 
-    // Prevent Auto gearbox from falsely downshifting to 1st & disconnecting clutch when handbrake locks rear wheels!
+    // Prevent Auto gearbox from falsely downshifting to 1st & disconnecting clutch while handbrake locks rear wheels
+    // (or during the 0.35s spin-up immediately after releasing handbrake)!
+    if (handbrake > 0.1 && speed > 5.0) {
+      this.handbrakeHoldTimer = 0.35;
+    } else if (this.handbrakeHoldTimer > 0) {
+      this.handbrakeHoldTimer = Math.max(0, this.handbrakeHoldTimer - dt);
+    }
     const trans = this.controller.GetTransmission();
     if (this.transmissionMode === 'auto') {
-      if (handbrake > 0.1 && speed > 5.0) {
+      if ((handbrake > 0.1 || this.handbrakeHoldTimer > 0) && speed > 5.0) {
         trans.mMode = this.Jolt.ETransmissionMode_Manual;
       } else {
         trans.mMode = this.Jolt.ETransmissionMode_Auto;

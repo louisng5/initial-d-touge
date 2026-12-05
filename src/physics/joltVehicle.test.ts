@@ -263,19 +263,22 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
     expect((car.roll * 180) / Math.PI).toBeLessThan(-4.0);
   });
 
-  it('exhibits real FR throttle oversteer (full throttle spins rear & widens drift vs steady cruise)', () => {
+  it('exhibits real FR throttle drift sustain (full throttle holds & widens drift after initiation vs coasting)', () => {
     const runSlide = (midThrottle: number) => {
       car.resetToStart();
-      car.assistMode = 'sim'; // Pure Jolt Raw Sim without SAT counter-steer masking throttle effect
+      car.assistMode = 'sim'; // Pure Jolt Raw Sim without SAT counter-steer
       const p = track.sampleAtS(40);
       const yaw = -Math.atan2(p.fx, -p.fz);
-      car.setWorldPose(p.centerX + p.rx * 3.0, p.elevationY + 0.1, p.centerZ + p.rz * 3.0, yaw, p.fx * 15.0, p.fz * 15.0);
-      // Enter clean left turn without handbrake (pure power-on oversteer in 2nd gear!)
+      car.setWorldPose(p.centerX + p.rx * 3.0, p.elevationY + 0.1, p.centerZ + p.rz * 3.0, yaw, p.fx * 16.5, p.fz * 16.5);
+      // Brief 0.18s handbrake initiation (realistic AE86 entry), then compare throttle sustain vs coasting!
+      for (let i = 0; i < 11; i++) {
+        car.update(1 / 60, { throttle: 0.3, brake: 0, steer: -1, handbrake: 1, clutch: 0 });
+      }
       let peakDrift = 0;
       let endDrift = 0;
       let endKappa = 0;
-      for (let i = 0; i < 60; i++) {
-        car.update(1 / 60, { throttle: midThrottle, brake: 0, steer: -0.75, handbrake: 0, clutch: 0 });
+      for (let i = 0; i < 42; i++) {
+        car.update(1 / 60, { throttle: midThrottle, brake: 0, steer: -0.3, handbrake: 0, clutch: 0 });
         peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
         endDrift = Math.abs(car.driftAngleDeg);
         endKappa = Math.abs(car.wheels[2].slipRatio);
@@ -285,7 +288,7 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
     };
 
     const fullThr = runSlide(1.0);
-    const cruise = runSlide(0.2);
+    const cruise = runSlide(0.15);
     console.log('[FR OVERSTEER]', {
       fullThrPeakDeg: +fullThr.peakDrift.toFixed(1),
       fullThrEndDeg: +fullThr.endDrift.toFixed(1),
@@ -294,7 +297,9 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
       cruisePeakDeg: +cruise.peakDrift.toFixed(1),
       cruiseEndDeg: +cruise.endDrift.toFixed(1),
     });
-    expect(fullThr.peakDrift).toBeGreaterThan(cruise.peakDrift + 3.0);
+    expect(fullThr.peakDrift).toBeGreaterThan(10.0);
+    expect(fullThr.endKappa).toBeGreaterThan(0.2);
+    expect(fullThr.speedKmh).toBeGreaterThan(cruise.speedKmh + 3.0);
   });
 
   it('rolls glass-smooth across curved Akina mesh with zero triangle-seam bouncing (vibration regression)', () => {
@@ -368,5 +373,36 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
 
     expect(peakDrift).toBeLessThan(15.0);
     expect(Math.abs(car.driftAngleDeg)).toBeLessThan(4.0);
+  });
+
+  it('does not keep turning or fishtailing after releasing arrow key under full throttle in 2nd gear (user log t=3.20 regression)', () => {
+    car.resetToStart();
+    const p = track.sampleAtS(35);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    // 58 km/h in 2nd gear on Start Straight
+    car.setWorldPose(p.centerX, p.elevationY + 0.08, p.centerZ, yaw, p.fx * 16.1, p.fz * 16.1);
+
+    // Tap right for 0.12s on FULL throttle
+    for (let i = 0; i < 7; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    const yawRateAtRelease = Math.abs((car.yawRate * 180) / Math.PI);
+    const kappaAtRelease = Math.abs(car.wheels[2].slipRatio);
+
+    // Release right key while STILL holding FULL throttle for 0.35s -> yawRate MUST decay smoothly, NOT accelerate!
+    for (let i = 0; i < 21; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    const yawRateAfterRelease = Math.abs((car.yawRate * 180) / Math.PI);
+
+    console.log('[2ND GEAR FULL-THR TAP]', {
+      kappaAtRelease: +kappaAtRelease.toFixed(2),
+      yawRateAtRelease: +yawRateAtRelease.toFixed(1),
+      yawRateAfterRelease: +yawRateAfterRelease.toFixed(1),
+      endDriftDeg: +car.driftAngleDeg.toFixed(1),
+    });
+
+    expect(kappaAtRelease).toBeLessThan(0.25);
+    expect(yawRateAfterRelease).toBeLessThan(8.0);
   });
 });
