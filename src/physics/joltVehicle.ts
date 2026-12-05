@@ -130,8 +130,7 @@ export class JoltDriftCar {
   public isDrifting = false;
   public isGutterHooked = false;
 
-  // Fixed 120Hz physics accumulator (2 collision steps per 60Hz frame = ultra-crisp Jolt solver!)
-  private accumulator = 0;
+  // Max physics sub-step (120Hz crisp Jolt solver!)
   public static readonly FIXED_DT = 1 / 120;
 
   private constructor(
@@ -253,47 +252,96 @@ export class JoltDriftCar {
     const pts = this.track.points;
     const { roadHalfWidth, gutterWidth, gutterDepth, guardrailOffset } = this.track.data;
 
-    // 1. Road + Recessed Drainage Gutters + Shoulders MeshShape (normal tarmac friction)
+    // 1. Road + Recessed Drainage Gutters + Shoulders MeshShape
+    // CRITICAL 3D GEOMETRY: Subdivide road LATERALLY into 16 narrow 0.65m strips (and 2x longitudinally = 1.0m)
+    // so quads on 20m-radius downhill hairpins stay near-square (~0.65m x 1.0m) and coplanar — eliminating the
+    // 2.3° sawtooth washboard caused by wide 10.4m twisted quads!
     const roadVerts = new Jolt.VertexList();
     const roadTris = new Jolt.IndexedTriangleList();
     const roadMats = new Jolt.PhysicsMaterialList();
 
-    // 13 lateral vertices per cross-section:
-    // Left guardrail base -> Left shoulder -> Left gutter (4 pts) -> Road (5 pts) -> Right gutter (4 pts) -> Right shoulder
-    const cols = 13;
+    const roadSubCols = 16; // 17 vertices across [-roadHalfWidth, +roadHalfWidth] => 0.65m strips!
+    // Left side (4) + Road (17) + Right side (4) = 25 vertices per cross-section
+    const cols = 4 + (roadSubCols + 1) + 4;
     const pushVert = (list: InstanceType<JoltModule['VertexList']>, x: number, y: number, z: number) => {
       const f = new Jolt.Float3(x, y, z);
       list.push_back(f);
       Jolt.destroy(f);
     };
 
-    const samplePt = (p: (typeof pts)[number], lat: number, dy: number): [number, number, number] => {
+    interface SmoothSection {
+      x: number;
+      y: number;
+      z: number;
+      rx: number;
+      rz: number;
+      bank: number;
+      gutter: number;
+    }
+
+    // 2x Catmull-Rom upsampling (1.0m longitudinal spacing -> clean ~1.5:1 quad aspect ratio!)
+    const smoothPts: SmoothSection[] = [];
+    const subDiv = 2;
+    const catmull = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      return (
+        0.5 *
+        (2 * p1 +
+          (-p0 + p2) * t +
+          (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 +
+          (-p0 + 3 * p1 - 3 * p2 + p3) * t3)
+      );
+    };
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[Math.min(pts.length - 1, i + 2)];
+      const steps = i === pts.length - 2 ? subDiv : subDiv - 1;
+      for (let k = 0; k <= steps; k++) {
+        const t = k / subDiv;
+        const x = catmull(p0.x, p1.x, p2.x, p3.x, t);
+        const y = catmull(p0.y, p1.y, p2.y, p3.y, t);
+        const z = catmull(p0.z, p1.z, p2.z, p3.z, t);
+        let rx = catmull(p0.rx, p1.rx, p2.rx, p3.rx, t);
+        let rz = catmull(p0.rz, p1.rz, p2.rz, p3.rz, t);
+        const rLen = Math.hypot(rx, rz) || 1;
+        rx /= rLen;
+        rz /= rLen;
+        const bank = catmull(p0.bank, p1.bank, p2.bank, p3.bank, t);
+        const gutter = t < 0.5 ? p1.gutter : p2.gutter;
+        smoothPts.push({ x, y, z, rx, rz, bank, gutter });
+      }
+    }
+
+    const samplePt = (p: SmoothSection, lat: number, dy: number): [number, number, number] => {
       const bankDy = -lat * Math.sin(p.bank);
       return [p.x + p.rx * lat, p.y + bankDy + dy, p.z + p.rz * lat];
     };
 
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      const lDepth = p.gutter === -1 ? -gutterDepth : -0.025;
-      const rDepth = p.gutter === 1 ? -gutterDepth : -0.025;
-      const crownMid = 0.025;
-      const crownHalf = 0.018;
+    for (let i = 0; i < smoothPts.length; i++) {
+      const p = smoothPts[i];
+      const lDepth = p.gutter === -1 ? -gutterDepth : -0.015;
+      const rDepth = p.gutter === 1 ? -gutterDepth : -0.015;
 
       const profile: [number, number][] = [
-        [-guardrailOffset - 0.3, 0.04],
-        [-(roadHalfWidth + gutterWidth), p.gutter === -1 ? 0.04 : 0.01],
+        [-guardrailOffset - 0.3, 0.02],
+        [-(roadHalfWidth + gutterWidth), p.gutter === -1 ? 0.03 : 0.0],
         [-(roadHalfWidth + gutterWidth - 0.07), lDepth],
         [-(roadHalfWidth + 0.07), lDepth],
-        [-roadHalfWidth, 0.0],
-        [-roadHalfWidth * 0.5, crownHalf],
-        [0.0, crownMid],
-        [roadHalfWidth * 0.5, crownHalf],
-        [roadHalfWidth, 0.0],
+      ];
+      for (let c = 0; c <= roadSubCols; c++) {
+        const lat = -roadHalfWidth + (2 * roadHalfWidth * c) / roadSubCols;
+        profile.push([lat, 0.0]);
+      }
+      profile.push(
         [roadHalfWidth + 0.07, rDepth],
         [roadHalfWidth + gutterWidth - 0.07, rDepth],
-        [roadHalfWidth + gutterWidth, p.gutter === 1 ? 0.04 : 0.01],
-        [guardrailOffset + 0.3, 0.04],
-      ];
+        [roadHalfWidth + gutterWidth, p.gutter === 1 ? 0.03 : 0.0],
+        [guardrailOffset + 0.3, 0.02]
+      );
 
       for (const [lat, dy] of profile) {
         const [vx, vy, vz] = samplePt(p, lat, dy);
@@ -317,7 +365,7 @@ export class JoltDriftCar {
       Jolt.destroy(t2);
     };
 
-    for (let i = 0; i < pts.length - 1; i++) {
+    for (let i = 0; i < smoothPts.length - 1; i++) {
       const r0 = i * cols;
       const r1 = (i + 1) * cols;
       for (let j = 0; j < cols - 1; j++) {
@@ -326,6 +374,8 @@ export class JoltDriftCar {
     }
 
     const roadMeshSettings = new Jolt.MeshShapeSettings(roadVerts, roadTris, roadMats);
+    // Ignore shallow internal road triangle seams (< 45°) so wheels roll glass-smooth!
+    roadMeshSettings.mActiveEdgeCosThresholdAngle = Math.cos((45 * Math.PI) / 180);
     const roadShapeRes = roadMeshSettings.Create();
     const roadPos = new Jolt.RVec3(0, 0, 0);
     const roadQuat = Jolt.Quat.prototype.sIdentity();
@@ -432,7 +482,7 @@ export class JoltDriftCar {
     );
     bodySettings.mOverrideMassProperties = Jolt.EOverrideMassProperties_CalculateInertia;
     bodySettings.mMassPropertiesOverride.mMass = this.spec.mass; // 940 kg AE86!
-    bodySettings.mAngularDamping = 0.08;
+    bodySettings.mAngularDamping = 0.14;
     bodySettings.mLinearDamping = 0.03;
 
     const carBody = this.bodyInterface.CreateBody(bodySettings);
@@ -474,8 +524,8 @@ export class JoltDriftCar {
       ws.mSuspensionMaxLength = 0.31;
       ws.mSuspensionPreloadLength = 0.0;
       ws.mSuspensionSpring.mMode = Jolt.ESpringMode_FrequencyAndDamping;
-      ws.mSuspensionSpring.mFrequency = wc.front ? 2.0 : 1.85;
-      ws.mSuspensionSpring.mDamping = wc.front ? 0.58 : 0.55;
+      ws.mSuspensionSpring.mFrequency = wc.front ? 1.95 : 1.85;
+      ws.mSuspensionSpring.mDamping = wc.front ? 0.68 : 0.66;
       ws.mRadius = 0.295;
       ws.mWidth = 0.195;
       ws.mInertia = 0.85;
@@ -485,6 +535,8 @@ export class JoltDriftCar {
       ws.mMaxHandBrakeTorque = wc.front ? 0.0 : 4200.0;
 
       // Authentic Touge FR Tire Friction Curves (Jolt longitudinal: slip ratio 0..1; lateral: slip angle in DEGREES!)
+      // Pure rear lateral grip >= front ensures rock-solid high-speed stability (no snap-spin at 100 km/h!),
+      // while Kamm friction circle + 3D weight transfer break the rear loose crisply on throttle/handbrake/trail-braking!
       ws.mLongitudinalFriction.Clear();
       ws.mLongitudinalFriction.AddPoint(0.0, 0.0);
       ws.mLongitudinalFriction.AddPoint(0.06, wc.front ? 1.24 : 1.18);
@@ -493,19 +545,17 @@ export class JoltDriftCar {
 
       ws.mLateralFriction.Clear();
       if (wc.front) {
-        // Front tires: crisp progressive turn-in & steady counter-steer bite
+        ws.mLateralFriction.AddPoint(0.0, 0.0);
+        ws.mLateralFriction.AddPoint(5.5, 1.18);
+        ws.mLateralFriction.AddPoint(14.0, 1.11);
+        ws.mLateralFriction.AddPoint(28.0, 0.98);
+        ws.mLateralFriction.AddPoint(60.0, 0.88);
+      } else {
         ws.mLateralFriction.AddPoint(0.0, 0.0);
         ws.mLateralFriction.AddPoint(5.5, 1.24);
-        ws.mLateralFriction.AddPoint(14.0, 1.18);
-        ws.mLateralFriction.AddPoint(30.0, 1.04);
-        ws.mLateralFriction.AddPoint(60.0, 0.94);
-      } else {
-        // Rear tires: planted 0-5° for rock-solid straight-line stability, smooth progressive FR drift slide past 9°!
-        ws.mLateralFriction.AddPoint(0.0, 0.0);
-        ws.mLateralFriction.AddPoint(4.8, 1.18);
-        ws.mLateralFriction.AddPoint(10.0, 1.04);
-        ws.mLateralFriction.AddPoint(20.0, 0.86);
-        ws.mLateralFriction.AddPoint(45.0, 0.76);
+        ws.mLateralFriction.AddPoint(13.0, 1.12);
+        ws.mLateralFriction.AddPoint(26.0, 0.98);
+        ws.mLateralFriction.AddPoint(55.0, 0.88);
       }
 
       vehicleSettings.mWheels.push_back(ws);
@@ -569,9 +619,16 @@ export class JoltDriftCar {
 
     vehicleSettings.mController = controllerSettings;
 
-    // Create VehicleConstraint & Real 3D Cylinder Wheel Sweeps!
+    // Create VehicleConstraint with smooth CastSphere wheel tester (tire-radius sphere glides seamlessly over 0.5m road mesh AND drops into gutters!)
     const vehicleConstraint = new Jolt.VehicleConstraint(carBody, vehicleSettings);
-    const tester = new Jolt.VehicleCollisionTesterCastCylinder(LAYER_MOVING, 0.05);
+    const sphereUp = new Jolt.Vec3(0, 1, 0);
+    const tester = new Jolt.VehicleCollisionTesterCastSphere(
+      LAYER_MOVING,
+      0.295,
+      sphereUp,
+      (60 * Math.PI) / 180
+    );
+    Jolt.destroy(sphereUp);
     vehicleConstraint.SetVehicleCollisionTester(tester);
 
     this.physicsSystem.AddConstraint(vehicleConstraint);
@@ -599,8 +656,8 @@ export class JoltDriftCar {
       const isRear = wheelIndex >= 2;
 
       // Kamm circle: longitudinal wheelspin / lockup eats into lateral grip (stronger on rear drift tires!)
-      const kammKappaRef = isRear ? 0.26 : 0.42;
-      const latScale = Math.max(isRear ? 0.30 : 0.40, 1.0 / Math.hypot(1.0, absKappa / kammKappaRef));
+      const kammKappaRef = isRear ? 0.24 : 0.42;
+      const latScale = Math.max(isRear ? 0.26 : 0.40, 1.0 / Math.hypot(1.0, absKappa / kammKappaRef));
       // Large slip angles also modestly trade off longitudinal traction
       const longScale = Math.max(0.55, 1.0 / Math.hypot(1.0, absAlpha / 0.55));
 
@@ -776,16 +833,17 @@ export class JoltDriftCar {
   }
 
   public update(frameDt: number, input: ControlInput) {
-    const clampedDt = Math.min(0.05, Math.max(0, frameDt));
-    this.accumulator += clampedDt;
-    const h = JoltDriftCar.FIXED_DT;
+    const clampedDt = Math.min(0.05, Math.max(0.001, frameDt));
+    // Synchronized sub-stepping (exact frameDt split into <= 1/120s Jolt steps):
+    // eliminates 60Hz/120Hz accumulator step-count aliasing so camera & car never judder!
+    const subSteps = Math.max(1, Math.min(4, Math.ceil(clampedDt / JoltDriftCar.FIXED_DT)));
+    const subDt = clampedDt / subSteps;
 
     this.backfirePulse = Math.max(0, this.backfirePulse - clampedDt * 4.5);
     this.guardrailImpact = Math.max(0, this.guardrailImpact - clampedDt * 5.0);
 
-    while (this.accumulator >= h) {
-      this.step(h, input);
-      this.accumulator -= h;
+    for (let i = 0; i < subSteps; i++) {
+      this.step(subDt, input);
     }
   }
 
@@ -975,22 +1033,25 @@ export class JoltDriftCar {
       wState.slipAngle = jWheel.mLateralSlip;
       wState.muEffective = jWheel.mCombinedLateralFriction;
 
+      const alongFwd = -wState.localZ;
+      const hubX = this.x + rightX * wState.localX + fwdX * alongFwd;
+      const hubZ = this.z + rightZ * wState.localX + fwdZ * alongFwd;
       if (hasContact) {
         const cp = jWheel.GetContactPosition();
         wState.worldX = cp.GetX();
         wState.worldY = cp.GetY() + 0.295;
         wState.worldZ = cp.GetZ();
       } else {
-        const alongFwd = -wState.localZ;
-        wState.worldX = this.x + rightX * wState.localX + fwdX * alongFwd;
+        wState.worldX = hubX;
         wState.worldY = this.y - 0.3;
-        wState.worldZ = this.z + rightZ * wState.localX + fwdZ * alongFwd;
+        wState.worldZ = hubZ;
       }
 
-      // Query Akina track gutter zone at actual Jolt wheel contact patch!
+      // Query Akina track gutter zone at both Jolt contact patch AND wheel hub (catches gutter sidewall hooking!)
       const surf = this.track.queryWheelSurface(wState.worldX, wState.worldZ, this.trackHintIdx);
-      wState.surface = surf.surface;
-      wState.inGutter = hasContact && surf.inGutter;
+      const hubSurf = this.track.queryWheelSurface(hubX, hubZ, this.trackHintIdx);
+      wState.surface = hubSurf.inGutter ? 'gutter' : surf.surface;
+      wState.inGutter = hasContact && (surf.inGutter || hubSurf.inGutter);
       wState.gutterForce = wState.inGutter ? Math.abs(wState.fy) : 0;
       if (wState.inGutter) gutterWheelsCount++;
 

@@ -296,4 +296,77 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
     });
     expect(fullThr.peakDrift).toBeGreaterThan(cruise.peakDrift + 3.0);
   });
+
+  it('rolls glass-smooth across curved Akina mesh with zero triangle-seam bouncing (vibration regression)', () => {
+    car.resetToStart();
+    // 1) Check straight high-speed cruise (80 km/h on Start Straight -> Fast Sweeper)
+    const pStr = track.sampleAtS(40);
+    const yawStr = -Math.atan2(pStr.fx, -pStr.fz);
+    car.setWorldPose(pStr.centerX, pStr.elevationY + 0.08, pStr.centerZ, yawStr, pStr.fx * 22.0, pStr.fz * 22.0);
+    let maxStrJump = 0;
+    let prevStrFz = car.wheels[0].loadFz;
+    for (let i = 0; i < 60; i++) {
+      car.update(1 / 60, { throttle: 0.3, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      const j = Math.abs(car.wheels[0].loadFz - prevStrFz);
+      if (i > 14) maxStrJump = Math.max(maxStrJump, j);
+      prevStrFz = car.wheels[0].loadFz;
+    }
+
+    // 2) Check curved Hairpin 3 section while staying inside road (latOff < 4.5)
+    car.resetToStart();
+    const hp3 = track.points.find((p) => p.section === 'Hairpin 3 (Left)')!;
+    const p = track.sampleAtS(hp3.s + 10);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    car.setWorldPose(p.centerX, p.elevationY + 0.08, p.centerZ, yaw, p.fx * 8.0, p.fz * 8.0);
+
+    let maxFzJump = 0;
+    let prevFz = car.wheels[0].loadFz;
+    const spikes: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      car.update(1 / 60, { throttle: 0.1, brake: 0, steer: -0.35, handbrake: 0, clutch: 0 });
+      const jump = Math.abs(car.wheels[0].loadFz - prevFz);
+      if (i > 4) {
+        maxFzJump = Math.max(maxFzJump, jump);
+        if (jump > 200) {
+          const w = car.wheels;
+          spikes.push(
+            `i=${i} fl=${Math.round(w[0].loadFz)} fr=${Math.round(w[1].loadFz)} rl=${Math.round(w[2].loadFz)} rr=${Math.round(w[3].loadFz)} wy=[${car.wheelLocalY.map(v=>v.toFixed(3)).join(',')}] dy=${(car.y - car.trackProj.elevationY).toFixed(3)} pit=${((car.pitch * 180) / Math.PI).toFixed(1)} rol=${((car.roll * 180) / Math.PI).toFixed(1)}`
+          );
+        }
+      }
+      prevFz = car.wheels[0].loadFz;
+    }
+
+    console.log('[SMOOTHNESS]', { maxStrJump: Math.round(maxStrJump), maxFzJump: Math.round(maxFzJump), spikes: spikes.slice(0, 8) });
+    expect(maxStrJump).toBeLessThan(260);
+    expect(maxFzJump).toBeLessThan(260);
+  });
+
+  it('stays rock-solid at 95 km/h after a quick steering tap and release (no high-speed snap-spin regression)', () => {
+    car.resetToStart();
+    const p = track.sampleAtS(50);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    // Start slightly left on straight at 95 km/h (26.4 m/s)
+    car.setWorldPose(p.centerX - p.rx * 2.5, p.elevationY + 0.08, p.centerZ - p.rz * 2.5, yaw, p.fx * 26.4, p.fz * 26.4);
+
+    // Quick 0.18s right tap on full throttle (exact replay of t=242.46 in user telemetry!)
+    for (let i = 0; i < 11; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    // Release steering for 0.8s on full throttle -> MUST stabilize straight instead of spinning to -87 deg!
+    let peakDrift = 0;
+    for (let i = 0; i < 48; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    console.log('[95KMH STABILITY]', {
+      peakDrift: +peakDrift.toFixed(1),
+      endDrift: +car.driftAngleDeg.toFixed(1),
+      endYawRateDeg: +((car.yawRate * 180) / Math.PI).toFixed(1),
+    });
+
+    expect(peakDrift).toBeLessThan(15.0);
+    expect(Math.abs(car.driftAngleDeg)).toBeLessThan(4.0);
+  });
 });

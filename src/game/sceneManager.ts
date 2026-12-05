@@ -317,11 +317,11 @@ export class TougeSceneManager {
       targetYaw = car.yaw + diff * 0.45;
     }
 
-    // Shortest-angle yaw smoothing
+    // Shortest-angle yaw smoothing (frame-rate independent exponential decay)
     let yawErr = targetYaw - this.camYawSmooth;
     while (yawErr > Math.PI) yawErr -= Math.PI * 2;
     while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-    this.camYawSmooth += yawErr * Math.min(1, 9.5 * dt);
+    this.camYawSmooth += yawErr * (1 - Math.exp(-9.5 * dt));
 
     const cFwdX = -Math.sin(this.camYawSmooth);
     const cFwdZ = -Math.cos(this.camYawSmooth);
@@ -349,8 +349,10 @@ export class TougeSceneManager {
         car.y + 1.10 + car.roadPitch * 4.0,
         car.z + cFwdZ * 9.0
       );
-      this.camPosSmooth.lerp(desiredPos, Math.min(1, 14 * dt));
-      this.camLookSmooth.lerp(desiredLook, Math.min(1, 16 * dt));
+      const posAlpha = 1 - Math.exp(-16 * dt);
+      const lookAlpha = 1 - Math.exp(-18 * dt);
+      this.camPosSmooth.lerp(desiredPos, posAlpha);
+      this.camLookSmooth.lerp(desiredLook, lookAlpha);
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(this.camLookSmooth);
     } else if (this.cameraMode === 'hood') {
