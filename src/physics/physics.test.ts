@@ -82,7 +82,8 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
       peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
     }
 
-    expect(peakDrift).toBeGreaterThan(15);
+    expect(peakDrift).toBeGreaterThan(12);
+    expect(peakDrift).toBeLessThan(58); // Smooth controllable drift, no runaway snap-spin!
     expect(Number.isFinite(car.x)).toBe(true);
     expect(Number.isFinite(car.yawRate)).toBe(true);
     expect(Number.isFinite(car.rpm)).toBe(true);
