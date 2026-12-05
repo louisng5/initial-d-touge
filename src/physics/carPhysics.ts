@@ -117,31 +117,34 @@ export class DriftCarPhysics {
   private prevClutch = 0;
   private clutchKickPulse = 0;
 
-  // Core vehicle tuning
+  // Core vehicle tuning (realistic Touge AE86 acceleration, 1.15G braking & Newtonian mu*g grip cap!)
   private readonly cfg = {
-    acceleration: 11.4,            // m/s²
-    brakeDecel: 17.8,              // m/s²
+    acceleration: 10.4,            // m/s² (~1.05G launch, authentic tuned AE86)
+    brakeDecel: 11.4,              // m/s² (~1.16G upgraded touge brakes — must brake early before hairpins!)
     minSpeedToTurn: 0.9,           // m/s
-    wheelbase: 3.9,                // realistic non-drift turning radius (not godly!)
-    maxSteerAngle: 0.86,           // rad (~49° drift lock at slow speed)
-    steerRate: 6.2,                // responsive yet smooth progressive turn-in
-    steerReturnRate: 9.5,          // clean natural self-centering on release
-    steerSpeedDecay: 10.6,         // m/s quadratic high-speed understeer falloff
+    wheelbase: 3.9,
+    maxSteerAngle: 0.86,           // rad
+    steerRate: 6.2,
+    steerReturnRate: 9.5,
+    steerSpeedDecay: 10.6,         // m/s
     rollingResistance: 0.16,
-    airDrag: 0.0092,
-    sidewaysDragMultiplier: 0.14,  // real sideways tire scrub slows over-fast entries
+    airDrag: 0.0085,               // top speed ~126 km/h flat, ~140 km/h downhill
+    sidewaysDragMultiplier: 0.14,
     driftActivationThreshold: 0.15,
     driftRecoveryThreshold: 0.08,
     minDriftSpeed: 5.0,
     exitDriftSpeed: 3.0,
     frictionBuildRate: 8.5,
     frictionRecoverRate: 5.0,
-    driftTurnBoost: 2.45,
+    driftTurnBoost: 2.35,
     normalGripStrength: 0.09,      // * 60 = 5.4 /s
-    driftGripStrength: 0.029,      // * 60 = 1.74 /s (deep sideways drift!)
-    handbrakeDeceleration: 11.2,
+    driftGripStrength: 0.029,      // * 60 = 1.74 /s
+    handbrakeDeceleration: 8.2,    // m/s² (rear-only E-brake slows less than 4-wheel service brakes!)
     handbrakeFriction: 1.0,
     handbrakeFrictionRate: 16.0,
+    // REAL NEWTONIAN TIRE FRICTION LIMITS (prevents godly 3G-5G high-speed cornering!):
+    maxNormalLatAccel: 10.4,       // ~1.06 G max grip cornering (real Touge semi-slicks!)
+    maxDriftLatAccel: 8.4,         // ~0.86 G max sliding lateral force (must slow down for tight hairpins!)
   };
 
   // Drivetrain state
@@ -499,7 +502,13 @@ export class DriftCarPhysics {
     // Compute desired yaw rate from front steering + REAL FR OVERSTEER DYNAMICS!
     if (Math.abs(vFwdBefore) > cfg.minSpeedToTurn) {
       const driftBoost = this.isDrifting ? cfg.driftTurnBoost : 1.0;
-      const steerYawTarget = -((vFwdBefore / cfg.wheelbase) * Math.tan(this.steerAngleRad) * driftBoost);
+      let steerYawTarget = -((vFwdBefore / cfg.wheelbase) * Math.tan(this.steerAngleRad) * driftBoost);
+      // In PRO DRIFT SIM, front tires saturate at physical grip (~1.1G) at high speed —
+      // you cannot magically snap the nose at 3 rad/s when going 120 km/h!
+      if (isProSim && currentSpeed > 14.0) {
+        const highSpeedYawCap = (this.isDrifting ? 22.0 : 14.5) / currentSpeed;
+        steerYawTarget = Math.max(-highSpeedYawCap, Math.min(highSpeedYawCap, steerYawTarget));
+      }
 
       if (isProSim) {
         // --- PRO DRIFT SIM: TRUE ROTATIONAL INERTIA + FR THROTTLE OVERSTEER + COUNTER-STEER! ---
@@ -518,7 +527,7 @@ export class DriftCarPhysics {
             throttle *
             gearPower *
             Math.min(1.5, absBetaBefore / 0.42) *
-            4.8;
+            6.8;
           // Clutch kick dumps a sharp instantaneous tail-whip impulse!
           const kickImpulse = slideSign * this.clutchKickPulse * 6.5;
 
@@ -634,7 +643,27 @@ export class DriftCarPhysics {
 
       const gripRate = baseGrip * 60 * surfaceGripMult + gutterGripBonus;
       const gripFactor = lerpFactor(gripRate, dt);
-      const lateralReduction = lateralSpeed * gripFactor;
+      let lateralReduction = lateralSpeed * gripFactor;
+
+      // =======================================================================
+      // NEWTONIAN TIRE FRICTION LIMIT (F_lat <= mu * m * g)!
+      // This is the #1 difference between real racing sims and arcade "godly" grip:
+      // Tires cannot magically generate 3G-5G at 120 km/h! Entering a 20m hairpin
+      // too fast will wash wide into the outer wall — you MUST brake first!
+      // =======================================================================
+      if (isProSim) {
+        let maxLatAccel = this.isDrifting
+          ? cfg.maxDriftLatAccel * (1.08 - throttle * 0.18) // ~0.76G full throttle .. ~0.92G coasting
+          : cfg.maxNormalLatAccel;                          // ~1.06G peak grip
+        if (trailBraking) maxLatAccel *= 0.86; // Kamm friction circle: braking uses longitudinal grip!
+        maxLatAccel *= surfaceGripMult;
+        if (this.isGutterHooked) maxLatAccel += 2.6; // Gutter Hook adds real ~0.26G sidewall support!
+
+        const maxDeltaV = maxLatAccel * dt;
+        lateralReduction =
+          Math.sign(lateralReduction) * Math.min(Math.abs(lateralReduction), maxDeltaV);
+      }
+
       this.vx -= newRightX * lateralReduction;
       this.vz -= newRightZ * lateralReduction;
     }

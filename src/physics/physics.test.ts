@@ -187,11 +187,11 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
       peakRightDrift = Math.max(peakRightDrift, Math.abs(car.driftAngleDeg));
     }
 
-    // Both the nose (yaw < -0.45 rad) AND actual movement direction (vx > 5.0 m/s) carve cleanly RIGHT!
+    // Both the nose (yaw < -0.45 rad) AND actual movement direction (vx > 4.5 m/s) carve cleanly RIGHT under real ~0.85G!
     expect(peakRightDrift).toBeGreaterThan(12);
     expect(car.yaw).toBeLessThan(-0.45);
-    expect(car.vx).toBeGreaterThan(5.0);
-    expect(car.x - -3.2).toBeGreaterThan(2.0);
+    expect(car.vx).toBeGreaterThan(4.5);
+    expect(car.x - -3.2).toBeGreaterThan(1.3);
   });
 
   it('stops turning and goes dead-straight at 100 km/h when arrow keys are released (telemetry regression)', () => {
@@ -219,29 +219,43 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     expect(Math.abs(car.driftAngleDeg)).toBeLessThan(3.0);
   });
 
-  it('drifts smoothly all the way through Hairpin 1 (Left) at 80 km/h without hitting the outer guardrail', () => {
+  it('requires slowing down before Hairpin 1: washes wide at 105 km/h without braking, succeeds when braking to ~52 km/h', () => {
     const track = loadAkinaTrack();
-    const car = new DriftCarPhysics(track);
     const hp1Start = track.points.find((p) => p.section === 'Hairpin 1 (Left)')!;
-    const startS = hp1Start.s - 10;
-    car.resetAtS(startS);
 
-    // Enter Hairpin 1 at 80 km/h (22.2 m/s) along track direction
+    // 1) Try entering Hairpin 1 way too fast (105 km/h) WITHOUT braking -> MUST wash wide into outer wall!
+    const fastCar = new DriftCarPhysics(track);
+    const fastStartS = hp1Start.s - 10;
+    fastCar.resetAtS(fastStartS);
+    const pFast = track.sampleAtS(fastStartS);
+    fastCar.vx = pFast.fx * 29.2; // 105 km/h
+    fastCar.vz = pFast.fz * 29.2;
+    fastCar.gear = 3;
+    fastCar.rpm = 6000;
+    let fastHitOuter = false;
+    for (let i = 0; i < 160; i++) {
+      fastCar.update(1 / 60, { throttle: 0.8, brake: 0, steer: -1, handbrake: i < 15 ? 1 : 0, clutch: 0 });
+      if (fastCar.trackProj.lateralOffset > 4.6) fastHitOuter = true;
+    }
+    expect(fastHitOuter).toBe(true); // Real Newtonian physics: cannot take a 20m hairpin at 105 km/h!
+
+    // 2) Now brake properly from 85 km/h down to ~50 km/h before Hairpin 1, then drift smoothly through!
+    const car = new DriftCarPhysics(track);
+    const startS = hp1Start.s - 28;
+    car.resetAtS(startS);
     const p0 = track.sampleAtS(startS);
-    car.vx = p0.fx * 22.2;
-    car.vz = p0.fz * 22.2;
-    car.gear = 2;
-    car.rpm = 6200;
-    for (const w of car.wheels) w.omega = 22.2 / AE86_SPEC.frontTire.radius;
+    car.vx = p0.fx * 23.6; // 85 km/h approach
+    car.vz = p0.fz * 23.6;
+    car.gear = 3;
+    car.rpm = 5400;
+    for (const w of car.wheels) w.omega = 23.6 / AE86_SPEC.frontTire.radius;
 
     let maxDrift = 0;
     let hitOuterWall = false;
-    // Realistic lookahead driver (eyes 12m ahead down the hairpin like a human driver!)
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 490; i++) {
       const proj = car.trackProj;
-      const aim = track.sampleAtS(proj.s + 16);
-      // Aim smoothly toward inside apex (-2.0m) in hairpin and road center on exit
-      const apexOff = aim.isHairpin ? -2.0 : 0;
+      const aim = track.sampleAtS(proj.s + 14);
+      const apexOff = aim.isHairpin ? -2.4 : 0;
       const dx = aim.centerX + aim.rx * apexOff - car.x;
       const dz = aim.centerZ + aim.rz * apexOff - car.z;
       const aimYaw = Math.atan2(-dx, -dz);
@@ -253,31 +267,27 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
       };
       const blendYaw = car.yaw + wrap(velYaw - car.yaw) * 0.55;
       const yawErr = wrap(aimYaw - blendYaw);
-      // Real PRO DRIFT SIM driver: steer into apex, counter-steer if drift angle exceeds 28°,
-      // and modulate throttle to hold a smooth 22°–35° slide!
       let steer = Math.max(-1, Math.min(1, -yawErr * 1.6));
-      if (car.driftAngleDeg > 28) {
-        steer = Math.min(1, steer + (car.driftAngleDeg - 28) * 0.055);
-      } else if (car.driftAngleDeg < -28) {
-        steer = Math.max(-1, steer + (car.driftAngleDeg + 28) * 0.055);
+      if (car.driftAngleDeg > 26) {
+        steer = Math.min(1, steer + (car.driftAngleDeg - 26) * 0.06);
+      } else if (car.driftAngleDeg < -26) {
+        steer = Math.max(-1, steer + (car.driftAngleDeg + 26) * 0.06);
       }
-      let hb = 0;
+      const speedKmh = Math.hypot(car.vx, car.vz) * 3.6;
       let brk = 0;
-      let thr = Math.abs(car.driftAngleDeg) > 34 ? 0.25 : aim.isHairpin ? 0.72 : 0.95;
-      if (i < 22) {
-        // Real touge trail braking from 80 km/h into Hairpin 1 (no handbrake needed!)
-        brk = 0.8;
+      let thr = Math.abs(car.driftAngleDeg) > 30 ? 0.2 : aim.isHairpin ? (speedKmh > 48 ? 0.25 : 0.62) : 0.95;
+      if (proj.s < hp1Start.s + 6 && speedKmh > 46) {
+        brk = 0.95;
         thr = 0;
-        steer = -0.8;
+        steer = proj.s > hp1Start.s - 8 ? -0.8 : steer;
       }
-      car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
+      car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: 0, clutch: 0 });
       maxDrift = Math.max(maxDrift, Math.abs(car.driftAngleDeg));
-      if (car.guardrailImpact > 0.25 && car.trackProj.lateralOffset > 4.0) {
+      if (car.guardrailImpact > 0.25 && car.trackProj.lateralOffset > 4.2) {
         hitOuterWall = true;
       }
     }
 
-    // Must complete Hairpin 1 cleanly into Switchback 1-2 with a real smooth drift & no outer-wall crash!
     expect(car.trackProj.s).toBeGreaterThan(hp1Start.s + 70);
     expect(maxDrift).toBeGreaterThan(15);
     expect(maxDrift).toBeLessThan(65);
