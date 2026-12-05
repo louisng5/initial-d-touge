@@ -75,8 +75,8 @@ async function bootstrap() {
 
   btnAssist.addEventListener('click', () => {
     car.assistMode = car.assistMode === 'sat-assist' ? 'sim' : 'sat-assist';
-    btnAssist.textContent = car.assistMode === 'sat-assist' ? 'SAT Assist' : 'Raw Sim';
-    btnAssist.classList.toggle('active', car.assistMode === 'sat-assist');
+    btnAssist.textContent = car.assistMode === 'sat-assist' ? 'Drifter Engine' : 'Drifter Engine';
+    btnAssist.classList.add('active');
   });
 
   btnTrans.addEventListener('click', () => {

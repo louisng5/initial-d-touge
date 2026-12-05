@@ -137,38 +137,34 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     expect(car.rpm).toBeGreaterThan(rpmBefore + 600);
   });
 
-  it('ramps keyboard steering gently and slowly self-centers when arrows are released', () => {
+  it('uses quadratic speed-sensitive steering and cleanly returns to center on arrow release (drifter model)', () => {
     const track = loadAkinaTrack();
     const car = new DriftCarPhysics(track);
+    // Test at 70 km/h where drifter's quadratic steerSpeedDecay keeps steering smooth & controlled
+    car.vx = 0;
+    car.vz = -19.5;
 
-    // Brief 0.12s right arrow tap should be smooth & gentle (not twitchy full-lock)
+    // Brief 0.12s right arrow tap at 70 km/h should be smooth & controlled
     for (let i = 0; i < 7; i++) {
       car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
     }
     const afterTap = car.effectiveSteer;
     expect(afterTap).toBeGreaterThan(0.05);
-    expect(afterTap).toBeLessThan(0.28);
+    expect(afterTap).toBeLessThan(0.32);
 
-    // Hold right arrow to reach substantial steering lock
+    // Hold right arrow to reach peak speed-limited steering lock
     for (let i = 0; i < 25; i++) {
       car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
     }
     const peakSteer = car.steerInputFiltered;
-    expect(peakSteer).toBeGreaterThan(0.6);
+    expect(peakSteer).toBeGreaterThan(0.8);
 
-    // Release arrow: after 0.10s it should still be smoothly returning (not instantly snapped to 0)
-    for (let i = 0; i < 6; i++) {
-      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
-    }
-    expect(car.steerInputFiltered).toBeGreaterThan(0.15);
-    expect(car.steerInputFiltered).toBeLessThan(peakSteer);
-
-    // After ~0.45s total release, it settles cleanly back to middle (0) and goes straight!
-    for (let i = 0; i < 24; i++) {
+    // Release arrow: smoothly returns to dead center (~0.3s) and car tracks straight!
+    for (let i = 0; i < 25; i++) {
       car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
     }
     expect(Math.abs(car.steerInputFiltered)).toBeLessThan(0.05);
-    expect(Math.abs(car.yawRate)).toBeLessThan(0.25);
+    expect(Math.abs(car.yawRate)).toBeLessThan(0.15);
   });
 
   it('curves car velocity vector strongly into the turn direction when drifting right (no plowing straight)', () => {
@@ -240,27 +236,38 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
 
     let maxDrift = 0;
     let hitOuterWall = false;
-    // Realistic lookahead driver (eyes 15m ahead down the hairpin like a human driver!)
-    for (let i = 0; i < 300; i++) {
+    // Realistic lookahead driver (eyes 12m ahead down the hairpin like a human driver!)
+    for (let i = 0; i < 360; i++) {
       const proj = car.trackProj;
-      const aim = track.sampleAtS(proj.s + 12);
-      // Aim toward the inside hairpin apex (-2.6m) like a real touge driver!
-      const apexOff = aim.isHairpin ? -2.6 : 0;
+      const aim = track.sampleAtS(proj.s + 16);
+      // Aim smoothly toward inside apex (-2.0m) in hairpin and road center on exit
+      const apexOff = aim.isHairpin ? -2.0 : 0;
       const dx = aim.centerX + aim.rx * apexOff - car.x;
       const dz = aim.centerZ + aim.rz * apexOff - car.z;
       const aimYaw = Math.atan2(-dx, -dz);
-      let yawErr = aimYaw - car.yaw;
-      while (yawErr > Math.PI) yawErr -= Math.PI * 2;
-      while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+      const velYaw = Math.atan2(-car.vx, -car.vz);
+      const wrap = (a: number) => {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      };
+      const blendYaw = car.yaw + wrap(velYaw - car.yaw) * 0.5;
+      const yawErr = wrap(aimYaw - blendYaw);
       let steer = Math.max(-1, Math.min(1, -yawErr * 1.8));
       let hb = 0;
+      let brk = 0;
       let thr = aim.isHairpin ? 0.72 : 0.95;
       if (i < 16) {
+        // Trail brake on 80 km/h hairpin approach, then kick handbrake into drift!
+        brk = 0.75;
+        thr = 0;
+        steer = -0.6;
+      } else if (i < 30) {
         steer = -1;
         hb = 1;
-        thr = 0.25;
+        thr = 0.2;
       }
-      car.update(1 / 60, { throttle: thr, brake: 0, steer, handbrake: hb, clutch: 0 });
+      car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
       maxDrift = Math.max(maxDrift, Math.abs(car.driftAngleDeg));
       if (car.guardrailImpact > 0.25 && car.trackProj.lateralOffset > 4.0) {
         hitOuterWall = true;

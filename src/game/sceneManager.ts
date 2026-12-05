@@ -319,22 +319,21 @@ export class TougeSceneManager {
 
   private updateCamera(dt: number, car: DriftCarPhysics) {
     const speed = Math.hypot(car.vx, car.vz);
-    // Blend camera heading between car nose yaw and velocity direction so during a 40° drift
-    // the camera gracefully swings to show BOTH the sideways AE86 AND the hairpin apex ahead!
+    // Smooth responsive camera following drifter's agile driftTurnBoost yaw & velocity blend
     let targetYaw = car.yaw;
-    if (speed > 4.5 && (this.cameraMode === 'chase' || this.cameraMode === 'close')) {
+    if (speed > 4.0 && (this.cameraMode === 'chase' || this.cameraMode === 'close')) {
       const velYaw = Math.atan2(-car.vx, -car.vz);
       let diff = velYaw - car.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      targetYaw = car.yaw + diff * 0.58;
+      targetYaw = car.yaw + diff * 0.45;
     }
 
     // Shortest-angle yaw smoothing
     let yawErr = targetYaw - this.camYawSmooth;
     while (yawErr > Math.PI) yawErr -= Math.PI * 2;
     while (yawErr < -Math.PI) yawErr += Math.PI * 2;
-    this.camYawSmooth += yawErr * Math.min(1, 7.5 * dt);
+    this.camYawSmooth += yawErr * Math.min(1, 9.5 * dt);
 
     const cFwdX = -Math.sin(this.camYawSmooth);
     const cFwdZ = -Math.cos(this.camYawSmooth);
