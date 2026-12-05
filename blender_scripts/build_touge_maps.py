@@ -316,6 +316,36 @@ def finalize_bm(bm, name, mat, smooth=False):
     return obj
 
 
+def min_dist_to_other_road(samples, px, py, self_idx, ignore_radius=12):
+    """Return (min_dist_2d, nearest_road_z) to any road sample outside [self_idx - ignore_radius, self_idx + ignore_radius]."""
+    best_d2 = 1e18
+    best_z = None
+    n = len(samples)
+    for k in range(0, n, 2):
+        if abs(k - self_idx) <= ignore_radius:
+            continue
+        sp = samples[k]
+        dx = px - sp["x"]
+        dy = py - sp["y"]
+        d2 = dx * dx + dy * dy
+        if d2 < best_d2:
+            best_d2 = d2
+            best_z = sp["z"]
+    return math.sqrt(best_d2), best_z
+
+
+def is_clear_of_all_roads(samples, px, py, min_clearance):
+    """Return True iff (px, py) is at least min_clearance away in 2D from EVERY road centerline sample."""
+    c2 = min_clearance * min_clearance
+    for k in range(0, len(samples), 2):
+        sp = samples[k]
+        dx = px - sp["x"]
+        dy = py - sp["y"]
+        if dx * dx + dy * dy < c2:
+            return False
+    return True
+
+
 def build_road_and_terrain(samples, cfg, mats):
     rw = cfg["road_half_width"]
     gw = cfg["gutter_width"]
@@ -381,42 +411,84 @@ def build_road_and_terrain(samples, cfg, mats):
     finalize_bm(bm_gut, "Touge_Drainage_Gutters", mats["concrete"])
 
     # 3. Mountain Cliffs (Inner) & Sweeping Valley Drop-Off (Outer)
+    # CRITICAL:
+    # - Smoothly blend cliff vs valley height along the spline (no sudden 68m vertical wall flips!).
+    # - Limit inner reach on tight hairpins so terrain NEVER folds past the hairpin center onto the opposite lane!
+    # - Clamp EVERY terrain vertex strictly BELOW any nearby switchback road segment (zero road obstructions!).
     bm_ter = bmesh.new()
-    rng = random.Random(cfg["seed"])
+    base_off = rw + gw + shoulder
+
+    # Pre-compute smooth mountain-side blend factor in [-1 (valley), +1 (cliff)] for each side
+    n_s = len(samples)
     for side in (-1, 1):
+        raw_w = []
+        for pt in samples:
+            if pt["structure"] == "bridge":
+                raw_w.append(-1.2)
+            elif pt["gutter"] == side or pt["kappa"] * side > 0.004:
+                raw_w.append(1.0)
+            else:
+                raw_w.append(-0.85)
+        # Wide 28-sample (~56m) smoothing window prevents any abrupt vertical cliff seam!
+        smooth_w = []
+        win = 14
+        for i in range(n_s):
+            lo = max(0, i - win)
+            hi = min(n_s, i + win + 1)
+            smooth_w.append(sum(raw_w[lo:hi]) / (hi - lo))
+
         t_rings = []
         for i, pt in enumerate(samples):
-            # Bridge sections drop cleanly into canyon below!
+            w = smooth_w[i]  # -1..+1
             is_bridge = (pt["structure"] == "bridge")
-            is_inner = (pt["gutter"] == side) or (pt["kappa"] * side > 0.005)
-            n1 = math.sin(i * 0.21 + side * 2.0) * 1.5
-            n2 = math.cos(i * 0.13 - side * 1.4) * 2.4
-            base_off = rw + gw + shoulder
-            if is_bridge:
-                prof = [
-                    (side * base_off, -0.35),
-                    (side * (base_off + 2.0), -12.0),
-                    (side * (base_off + 10.0), -20.0 + n2 * 0.5),
-                    (side * (base_off + 24.0), -28.0 + n2),
-                    (side * (base_off + 44.0), -38.0 + n1),
-                ]
-            elif is_inner:
-                prof = [
-                    (side * base_off, 0.05),
-                    (side * (base_off + 2.8), 3.6 + n1 * 0.4),
-                    (side * (base_off + 9.5), 11.5 + n2),
-                    (side * (base_off + 22.0), 21.0 + n1 * 1.4),
-                    (side * (base_off + 42.0), 30.0 + n2 * 1.5),
-                ]
+            n1 = math.sin(i * 0.21 + side * 2.0) * 1.1
+            n2 = math.cos(i * 0.13 - side * 1.4) * 1.8
+
+            # When on the INSIDE of a curve (kappa * side > 0), cap lateral reach well inside the turning radius R = 1/|kappa|
+            # so terrain triangles NEVER cross the center of a hairpin into the opposite leg!
+            inside_curv = max(0.0, pt["kappa"] * side)
+            if inside_curv > 0.008:
+                max_lat_span = max(3.5, min(32.0, 0.58 / inside_curv - base_off))
             else:
-                prof = [
-                    (side * base_off, 0.05),
-                    (side * (base_off + 3.2), -2.4 + n1 * 0.25),
-                    (side * (base_off + 12.0), -10.5 + n2 * 0.6),
-                    (side * (base_off + 28.0), -23.0 + n1),
-                    (side * (base_off + 52.0), -38.0 + n2),
+                max_lat_span = 36.0
+
+            if is_bridge:
+                spans = [0.0, 2.0, 9.0, 20.0, 34.0]
+                dzs = [-0.35, -11.0, -19.0 + n2 * 0.4, -27.0 + n2, -36.0 + n1]
+            else:
+                # Smoothly interpolate between valley drop-off (w=-1) and mountain cliff (w=+1)
+                t_cliff = max(0.0, min(1.0, (w + 1.0) * 0.5))
+                spans = [
+                    0.0,
+                    min(2.6, max_lat_span * 0.14),
+                    min(8.5, max_lat_span * 0.36),
+                    min(19.0, max_lat_span * 0.68),
+                    max_lat_span,
                 ]
-            t_rings.append([bm_ter.verts.new(sample_point(pt, lat, dz)) for lat, dz in prof])
+                # Blend heights smoothly: outer valley slopes down, inner cliff rises gently
+                dz_val = [0.04, -2.2 + n1 * 0.2, -9.5 + n2 * 0.5, -20.0 + n1, -32.0 + n2]
+                dz_clf = [0.04, 2.6 + n1 * 0.3, 8.2 + n2 * 0.6, 15.0 + n1, 21.0 + n2]
+                dzs = [dv * (1.0 - t_cliff) + dc * t_cliff for dv, dc in zip(dz_val, dz_clf)]
+
+            ring_verts = []
+            for j, (sp_off, dz) in enumerate(zip(spans, dzs)):
+                p3 = sample_point(pt, side * (base_off + sp_off), dz)
+                # Global clearance guard: if this terrain vertex is near ANY other road section (e.g. adjacent switchback),
+                # push it cleanly BELOW that road so no cliff can EVER poke through or block any lane!
+                if j > 0:
+                    d_other, other_z = min_dist_to_other_road(samples, p3.x, p3.y, i, ignore_radius=10)
+                    safe_r = guardrail_off + 6.5
+                    if other_z is not None and d_other < safe_r:
+                        # Smoothly push below other road's elevation
+                        max_allowed_z = other_z - 3.2
+                        if d_other > guardrail_off + 2.0:
+                            blend = (d_other - (guardrail_off + 2.0)) / 4.5
+                            max_allowed_z = max_allowed_z * (1.0 - blend) + p3.z * blend
+                        if p3.z > max_allowed_z:
+                            p3.z = max_allowed_z
+                ring_verts.append(bm_ter.verts.new(p3))
+            t_rings.append(ring_verts)
+
         for i in range(len(t_rings) - 1):
             r0, r1 = t_rings[i], t_rings[i + 1]
             for j in range(len(r0) - 1):
@@ -692,17 +764,20 @@ def build_structures_and_props(samples, cfg, mats):
                 )
 
         # ------------------------------------------------------------------
-        # E. Lush Multi-Tone Cedar / Pine / Autumn Maple Forest
+        # E. Lush Multi-Tone Cedar / Pine / Autumn Maple Forest (strictly clear of ALL roads!)
         # ------------------------------------------------------------------
         if struct is None and i % 3 == 0:
             for side in (-1, 1):
                 if rng.random() < 0.72:
-                    dist = guardrail_off + rng.uniform(3.2, 13.5)
+                    dist = guardrail_off + rng.uniform(3.8, 13.5)
                     is_inner = (pt["gutter"] == side) or (pt["kappa"] * side > 0.005)
-                    dz = rng.uniform(1.8, 5.5) if is_inner else rng.uniform(-5.5, -1.2)
+                    dz = rng.uniform(1.6, 4.8) if is_inner else rng.uniform(-5.5, -1.2)
                     t_base = sample_point(pt, side * dist, dz)
+                    # Guarantee tree trunk & canopy NEVER encroach on any road or switchback!
+                    if not is_clear_of_all_roads(samples, t_base.x, t_base.y, guardrail_off + 3.2):
+                        continue
                     t_h = rng.uniform(6.5, 14.5)
-                    t_r = rng.uniform(1.7, 3.2)
+                    t_r = rng.uniform(1.7, 3.0)
                     bmesh.ops.create_cone(
                         bm_trunks,
                         cap_ends=True,
@@ -727,7 +802,7 @@ def build_structures_and_props(samples, cfg, mats):
                         )
 
         # ------------------------------------------------------------------
-        # F. Distant Glowing Mountain Valley Town Lights (Atmospheric Depth!)
+        # F. Distant Glowing Mountain Valley Town Lights (strictly clear of ALL roads!)
         # ------------------------------------------------------------------
         if i % 10 == 0:
             valley_side = 1 if pt["kappa"] <= 0 else -1
@@ -735,6 +810,8 @@ def build_structures_and_props(samples, cfg, mats):
                 v_dist = rng.uniform(55.0, 145.0)
                 v_dz = rng.uniform(-58.0, -24.0)
                 cl = sample_point(pt, valley_side * v_dist, v_dz)
+                if not is_clear_of_all_roads(samples, cl.x, cl.y, guardrail_off + 12.0):
+                    continue
                 bmesh.ops.create_cube(
                     bm_city_lights,
                     size=1.0,
@@ -893,6 +970,45 @@ def export_track_json(samples, cfg, lamp_positions):
     print(f"[Map:{cfg['id']}] Exported JSON: {out_path} ({len(points_out)} pts, {data['totalLength']}m, {len(lamp_positions)} lamps)")
 
 
+def audit_road_clearance(samples, cfg):
+    """
+    Exact 3D BVH raycast audit along the entire road corridor (left lane, center, right lane at car height 0.5m..2.5m)
+    against terrain & trees to guarantee ZERO cliffs/walls/trees EVER block or intrude onto the drivable road!
+    """
+    from mathutils.bvhtree import BVHTree
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    check_names = {"Touge_Mountain_Terrain", "Touge_TreeTrunks", "Touge_TreeFoliageA", "Touge_TreeFoliageB"}
+    bvhs = []
+    for obj in bpy.data.objects:
+        if obj.name in check_names and obj.type == "MESH":
+            bvhs.append((obj.name, BVHTree.FromObject(obj, depsgraph)))
+
+    rw = cfg["road_half_width"]
+    hits = []
+    for i in range(len(samples) - 1):
+        p0 = samples[i]
+        p1 = samples[i + 1]
+        for lat in (-rw * 0.78, 0.0, rw * 0.78):
+            for hz in (0.65, 1.85):
+                o = sample_point(p0, lat, hz)
+                t = sample_point(p1, lat, hz)
+                vec = t - o
+                dist = vec.length
+                if dist < 1e-4:
+                    continue
+                d_norm = vec / dist
+                for name, bvh in bvhs:
+                    loc, _norm, _idx, hit_d = bvh.ray_cast(o, d_norm, dist)
+                    if loc is not None and hit_d < dist:
+                        hits.append((i, p0["section"], round(lat, 2), hz, name))
+                        break
+    if hits:
+        print(f"[AUDIT WARNING:{cfg['id']}] Found {len(hits)} road intrusions! First 5: {hits[:5]}")
+    else:
+        print(f"[AUDIT PASS:{cfg['id']}] 0 road obstructions across {len(samples)} road segments!")
+    return hits
+
+
 def build_map(cfg):
     clear_scene()
     asphalt_tex = os.path.join(TEX_DIR, "touge_asphalt.png")
@@ -923,6 +1039,9 @@ def build_map(cfg):
     samples = generate_spline(cfg)
     build_road_and_terrain(samples, cfg, mats)
     lamp_positions = build_structures_and_props(samples, cfg, mats)
+    hits = audit_road_clearance(samples, cfg)
+    if hits:
+        raise RuntimeError(f"Map {cfg['id']} has {len(hits)} road obstructions! First: {hits[:3]}")
     export_track_json(samples, cfg, lamp_positions)
 
     blend_out = os.path.join(BLEND_DIR, cfg["blend_name"])
