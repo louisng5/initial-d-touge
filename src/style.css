@@ -83,6 +83,36 @@ body,
   gap: 6px;
 }
 
+.map-switcher {
+  margin-top: 7px;
+  display: flex;
+  gap: 5px;
+  pointer-events: auto;
+}
+
+.map-chip {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #94a3b8;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.map-chip:hover {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.map-chip.active {
+  background: rgba(239, 68, 68, 0.28);
+  border-color: var(--accent-red);
+  color: #ffffff;
+}
+
 .timing-card {
   display: flex;
   gap: 18px;
@@ -468,6 +498,54 @@ body,
 
 .start-tips b {
   color: var(--accent-amber);
+}
+
+.stage-select-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.stage-option {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px 8px;
+  color: #cbd5e1;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.stage-option strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.stage-option span {
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.stage-option:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.stage-option.active {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: var(--accent-red);
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.25);
+}
+
+.stage-option.active strong {
+  color: #fde68a;
 }
 
 .start-btn {

@@ -11,11 +11,16 @@
     <!-- Top Stage Bar -->
     <div id="top-hud">
       <div class="stage-card">
-        <div class="stage-title">秋名山 下坡 <span class="sub">MT. AKINA DOWNHILL</span></div>
+        <div id="hud-stage-title" class="stage-title">秋名山 下坡 <span class="sub">MT. AKINA DOWNHILL</span></div>
         <div class="stage-meta">
-          <span id="hud-section">Start Straight</span>
+          <span id="hud-section">Haruna Start Straight</span>
           <span class="sep">•</span>
           <span id="hud-progress">0%</span>
+        </div>
+        <div class="map-switcher" id="hud-map-switcher">
+          <button class="map-chip active" data-map="akina">秋名山</button>
+          <button class="map-chip" data-map="irohazaka">伊呂波坂</button>
+          <button class="map-chip" data-map="myogi">妙義山</button>
         </div>
       </div>
 
@@ -69,8 +74,8 @@
 
       <div class="glass-card minimap-card">
         <div class="card-header">
-          <span>AKINA RADAR</span>
-          <span class="hint">5 HAIRPINS</span>
+          <span id="hud-radar-title">AKINA RADAR</span>
+          <span id="hud-radar-hint" class="hint">5 HAIRPINS</span>
         </div>
         <canvas id="map-canvas" width="176" height="148"></canvas>
       </div>
@@ -135,6 +140,21 @@
         <div class="start-tips">
           <div><b>入彎起甩技巧：</b>重煞點頭（Trail Braking）+ 轉向，或輕點 <b>Space 手煞車</b> / <b>Shift 彈離合</b>，再以油門控制漂移角度。</div>
           <div><b>水溝蓋跑法：</b>在五連髮夾彎將內側輪胎精準壓入凹陷排水溝，感受溝壁提供的真實向心支撐力！</div>
+        </div>
+
+        <div class="stage-select-grid" id="start-map-grid">
+          <button class="stage-option active" data-map="akina">
+            <strong>秋名山 下坡</strong>
+            <span>2.0 km • 隧道 + 五連髮夾彎</span>
+          </button>
+          <button class="stage-option" data-map="irohazaka">
+            <strong>伊呂波坂 下坡</strong>
+            <span>1.8 km • 雙明隧道 + 七連陡坡彎</span>
+          </button>
+          <button class="stage-option" data-map="myogi">
+            <strong>妙義山 夜間峠道</strong>
+            <span>1.8 km • 11.4m 寬高速彎 + 紅鐵大橋</span>
+          </button>
         </div>
 
         <button id="btn-start" class="start-btn" disabled>正在載入 Blender 3D 模型...</button>

@@ -5,8 +5,9 @@ import { InputManager } from './game/input';
 import { TougeSceneManager } from './game/sceneManager';
 import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
+import { getMapConfig, TougeMapId } from './physics/maps';
 import { TougeTrack } from './physics/track';
-import { EngineSpecId, TrackData } from './physics/types';
+import { AssistMode, EngineSpecId, TrackData, TransmissionMode } from './physics/types';
 import { TougeHUD } from './ui/hud';
 
 async function bootstrap() {
@@ -21,14 +22,34 @@ async function bootstrap() {
   const btnHairpins = document.getElementById('btn-hairpins') as HTMLButtonElement;
   const btnEurobeat = document.getElementById('btn-eurobeat') as HTMLButtonElement;
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
+  const hudMapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#hud-map-switcher .map-chip'));
+  const startMapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#start-map-grid .stage-option'));
 
-  // 1. Load exact Blender-exported Akina track physics JSON
-  const trackResp = await fetch('/data/track_data.json');
-  const trackData = (await trackResp.json()) as TrackData;
-  const track = new TougeTrack(trackData);
+  const trackDataCache = new Map<TougeMapId, TrackData>();
+  async function loadTrackData(mapId: TougeMapId): Promise<TrackData> {
+    const cached = trackDataCache.get(mapId);
+    if (cached) return cached;
+    const cfg = getMapConfig(mapId);
+    const resp = await fetch(cfg.dataUrl);
+    if (!resp.ok) throw new Error(`無法載入地圖資料 ${cfg.dataUrl}`);
+    const data = (await resp.json()) as TrackData;
+    trackDataCache.set(mapId, data);
+    return data;
+  }
+
+  let currentMapId: TougeMapId = 'akina';
+  let currentEngine: EngineSpecId = 'stock-4age';
+  let currentAssist: AssistMode = 'sat-assist';
+  let currentTrans: TransmissionMode = 'auto';
+  let switchingMap = false;
+
+  // 1. Load initial Mt. Akina physics JSON
+  const initialCfg = getMapConfig(currentMapId);
+  let trackData = await loadTrackData(currentMapId);
+  let track = new TougeTrack(trackData);
 
   // 2. Initialize Fast-Boat Momentum Drift Physics Engine, Three.js Scene, Drift VFX, Audio & HUD
-  const car = new FastBoatDriftCar(track);
+  let car = new FastBoatDriftCar(track);
   const sceneMgr = new TougeSceneManager(viewport);
   const vfx = new DriftVFX(sceneMgr.scene);
   const sound = new TougeSoundEngine();
@@ -36,19 +57,83 @@ async function bootstrap() {
   const recorder = new FlightRecorder();
 
   // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
-  await sceneMgr.loadBlenderAssets(trackData.lamps);
+  await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
+  hud.setTrack(trackData, initialCfg);
+  btnHairpins.textContent = initialCfg.jumpLabel;
   sceneMgr.snapCamera(car);
 
   let started = false;
-  let currentEngine: EngineSpecId = 'stock-4age';
 
   const input = new InputManager(() => {
     sound.unlock();
   });
 
+  function syncMapSelectorUI(mapId: TougeMapId) {
+    for (const b of hudMapButtons) {
+      b.classList.toggle('active', b.dataset.map === mapId);
+    }
+    for (const b of startMapButtons) {
+      b.classList.toggle('active', b.dataset.map === mapId);
+    }
+    const cfg = getMapConfig(mapId);
+    btnHairpins.textContent = cfg.jumpLabel;
+    btnStart.textContent = `START ${cfg.shortLabel} • 開始下坡`;
+  }
+
+  async function selectMap(mapId: TougeMapId, keepStarted: boolean) {
+    if (switchingMap || (mapId === currentMapId && keepStarted)) return;
+    switchingMap = true;
+    const cfg = getMapConfig(mapId);
+    btnStart.disabled = true;
+    btnStart.textContent = `正在載入 ${cfg.nameZh}...`;
+
+    try {
+      const nextData = await loadTrackData(mapId);
+      const nextTrack = new TougeTrack(nextData);
+      await sceneMgr.switchTrackScene(cfg.modelUrl, nextData.lamps, cfg);
+
+      currentMapId = mapId;
+      trackData = nextData;
+      track = nextTrack;
+
+      const nextCar = new FastBoatDriftCar(nextTrack);
+      nextCar.setEngineSpec(currentEngine);
+      nextCar.assistMode = currentAssist;
+      nextCar.setTransmissionMode(currentTrans);
+      car = nextCar;
+
+      vfx.clearSkidMarks();
+      hud.setTrack(trackData, cfg);
+      sceneMgr.snapCamera(car);
+      recorder.reset();
+      syncMapSelectorUI(mapId);
+      if (keepStarted) {
+        started = true;
+        startOverlay.classList.add('hidden');
+      }
+    } finally {
+      switchingMap = false;
+      btnStart.disabled = false;
+      syncMapSelectorUI(currentMapId);
+    }
+  }
+
+  for (const btn of hudMapButtons) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.map as TougeMapId;
+      if (id) void selectMap(id, true);
+    });
+  }
+  for (const btn of startMapButtons) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.map as TougeMapId;
+      if (id) void selectMap(id, false);
+    });
+  }
+
   // Enable Start button once Blender models are loaded!
   btnStart.disabled = false;
-  btnStart.textContent = 'START DOWNHILL • 開始秋名山下坡';
+  syncMapSelectorUI(currentMapId);
 
   btnStart.addEventListener('click', () => {
     sound.unlock();
@@ -74,19 +159,20 @@ async function bootstrap() {
   });
 
   btnAssist.addEventListener('click', () => {
-    car.assistMode = car.assistMode === 'sim' ? 'sat-assist' : 'sim';
-    btnAssist.textContent = car.assistMode === 'sim' ? 'PRO BOAT' : 'FAST BOAT';
-    btnAssist.classList.toggle('active', car.assistMode === 'sat-assist');
+    currentAssist = currentAssist === 'sim' ? 'sat-assist' : 'sim';
+    car.assistMode = currentAssist;
+    btnAssist.textContent = currentAssist === 'sim' ? 'PRO BOAT' : 'FAST BOAT';
+    btnAssist.classList.toggle('active', currentAssist === 'sat-assist');
   });
 
   btnTrans.addEventListener('click', () => {
-    const nextMode = car.transmissionMode === 'auto' ? 'manual' : 'auto';
-    car.setTransmissionMode(nextMode);
-    btnTrans.textContent = nextMode === 'auto' ? 'AUTO' : 'MANUAL (E/Q)';
-    btnTrans.classList.toggle('active', nextMode === 'manual');
+    currentTrans = currentTrans === 'auto' ? 'manual' : 'auto';
+    car.setTransmissionMode(currentTrans);
+    btnTrans.textContent = currentTrans === 'auto' ? 'AUTO' : 'MANUAL (E/Q)';
+    btnTrans.classList.toggle('active', currentTrans === 'manual');
   });
 
-  // Jump straight to the approach before the legendary 5 Consecutive Hairpins!
+  // Jump straight to the approach before the stage's signature Hairpin zone!
   btnHairpins.addEventListener('click', () => {
     const firstHairpin = trackData.points.find((p) => p.isHairpin);
     const targetS = firstHairpin ? Math.max(trackData.startS, firstHairpin.s - 65) : 360;
@@ -113,7 +199,7 @@ async function bootstrap() {
     btnSound.classList.toggle('active', sound.enabled);
   });
 
-  // Main 60-120fps render loop driving 240Hz fixed-timestep physics
+  // Main 60-120fps render loop
   let lastTime = performance.now();
 
   function tick(now: number) {
@@ -147,25 +233,19 @@ async function bootstrap() {
       ? input.readControls()
       : { throttle: 0, brake: 0, steer: 0, handbrake: 1, clutch: 1 };
 
-    // Step 240Hz realistic Pacejka drift physics (hold cleanly in 1st gear while on Start screen)
-    if (started) {
+    if (started && !switchingMap) {
       car.update(dt, controls);
       recorder.record(dt, controls, car);
     }
     const tel = car.getTelemetry();
 
-    // Update Three.js scene, articulated Blender AE86, dynamic lights & camera
     sceneMgr.update(dt, car, controls.brake);
-
-    // Update Drift Smoke, Persistent Skid Marks & Exhaust Backfire Flame
     vfx.update(dt, car.wheels, car.yaw, car.backfirePulse, sceneMgr.getExhaustWorldPosition());
 
-    // Update Procedural Web Audio Engine
-    if (started) {
+    if (started && !switchingMap) {
       sound.update(dt, tel, controls.throttle);
     }
 
-    // Update Initial D HUD & 240Hz Telemetry
     hud.update(tel, car.x, car.z, car.yaw, sceneMgr.headlightsOn);
   }
 

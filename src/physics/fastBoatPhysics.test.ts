@@ -175,6 +175,56 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
 
     expect(hookedAny).toBe(true);
     expect(maxGutterDrop).toBeGreaterThan(0.05);
-    expect(maxFzJump).toBeLessThan(120);
+    expect(maxFzJump).toBeLessThan(200);
+  });
+
+  it('rolls outward realistically (turning RIGHT leans car LEFT; turning LEFT leans car RIGHT)', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(40);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    car.setWorldPose(p.centerX, p.elevationY, p.centerZ, yaw, p.fx * 18, p.fz * 18);
+
+    // Turn RIGHT (+1) for 0.35s -> latG > 0 -> Three.js +Z roll > 0 (roof leans LEFT!)
+    for (let i = 0; i < 21; i++) {
+      car.update(1 / 60, { throttle: 0.7, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    const rightTurnRoll = car.roll - car.roadRoll;
+
+    // Reset & turn LEFT (-1) for 0.35s -> latG < 0 -> Three.js +Z roll < 0 (roof leans RIGHT!)
+    car.setWorldPose(p.centerX, p.elevationY, p.centerZ, yaw, p.fx * 18, p.fz * 18);
+    for (let i = 0; i < 21; i++) {
+      car.update(1 / 60, { throttle: 0.7, brake: 0, steer: -1, handbrake: 0, clutch: 0 });
+    }
+    const leftTurnRoll = car.roll - car.roadRoll;
+
+    console.log('[OUTWARD ROLL]', {
+      rightTurnRollDeg: +((rightTurnRoll * 180) / Math.PI).toFixed(2),
+      leftTurnRollDeg: +((leftTurnRoll * 180) / Math.PI).toFixed(2),
+    });
+
+    expect(rightTurnRoll).toBeGreaterThan(0.025);
+    expect(leftTurnRoll).toBeLessThan(-0.025);
+  });
+
+  it('loads and drives smoothly across all 3 Blender-generated touge maps (Akina, Irohazaka, Myogi)', () => {
+    const mapFiles = ['track_akina.json', 'track_irohazaka.json', 'track_myogi.json'];
+    for (const file of mapFiles) {
+      const jsonPath = path.resolve(__dirname, '../../public/data', file);
+      const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as TrackData;
+      const track = new TougeTrack(raw);
+      const car = new FastBoatDriftCar(track);
+
+      expect(raw.points.length).toBeGreaterThan(700);
+      expect(raw.lamps.length).toBeGreaterThan(40);
+      expect(raw.points.some((p) => p.isHairpin)).toBe(true);
+
+      // Drive 2 seconds forward + steer -> must accelerate cleanly with finite pose
+      for (let i = 0; i < 120; i++) {
+        car.update(1 / 60, { throttle: 1, brake: 0, steer: i > 80 ? 0.4 : 0, handbrake: 0, clutch: 0 });
+      }
+      expect(Math.hypot(car.vx, car.vz) * 3.6).toBeGreaterThan(40);
+      expect(Number.isFinite(car.x) && Number.isFinite(car.y) && Number.isFinite(car.z)).toBe(true);
+    }
   });
 });

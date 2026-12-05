@@ -1,4 +1,5 @@
 import { CarTelemetry } from '../physics/carPhysics';
+import { TougeMapConfig } from '../physics/maps';
 import { TrackData } from '../physics/types';
 
 export class TougeHUD {
@@ -27,6 +28,10 @@ export class TougeHUD {
   private waterPctEl: HTMLElement;
   private telemetryPanelEl: HTMLElement;
   private finishModalEl: HTMLElement;
+  private stageTitleEl: HTMLElement;
+  private radarTitleEl: HTMLElement;
+  private radarHintEl: HTMLElement;
+  private stageCardEl: HTMLElement;
   private finishSummaryEl: HTMLElement;
 
   public telemetryVisible = true;
@@ -63,6 +68,22 @@ export class TougeHUD {
     this.telemetryPanelEl = document.getElementById('telemetry-panel')!;
     this.finishModalEl = document.getElementById('finish-modal')!;
     this.finishSummaryEl = document.getElementById('finish-summary')!;
+    this.stageTitleEl = document.getElementById('hud-stage-title')!;
+    this.radarTitleEl = document.getElementById('hud-radar-title')!;
+    this.radarHintEl = document.getElementById('hud-radar-hint')!;
+    this.stageCardEl = document.querySelector('.stage-card') as HTMLElement;
+  }
+
+  public setTrack(trackData: TrackData, mapCfg: TougeMapConfig) {
+    this.trackData = trackData;
+    this.computeMapBounds();
+    this.stageTitleEl.innerHTML = `${mapCfg.nameZh} <span class="sub">${mapCfg.nameEn}</span>`;
+    this.radarTitleEl.textContent = mapCfg.radarTitle;
+    this.radarHintEl.textContent = mapCfg.radarHint;
+    if (this.stageCardEl) {
+      this.stageCardEl.style.borderLeftColor = mapCfg.accentColor;
+    }
+    this.finishModalEl.classList.add('hidden');
   }
 
   private computeMapBounds() {

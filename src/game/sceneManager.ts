@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
+import { TougeMapConfig } from '../physics/maps';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
@@ -17,6 +18,10 @@ export class TougeSceneManager {
   public readonly camera: THREE.PerspectiveCamera;
 
   private carRoot = new THREE.Group();
+  private carLoaded = false;
+  private activeTrackGroup: THREE.Object3D | null = null;
+  private trackCache = new Map<string, THREE.Object3D>();
+  private gltfLoader = new GLTFLoader();
   private chassisNode: THREE.Object3D | null = null;
   private headlightL: THREE.Object3D | null = null;
   private headlightR: THREE.Object3D | null = null;
@@ -138,31 +143,57 @@ export class TougeSceneManager {
     this.scene.add(stars);
   }
 
-  public async loadBlenderAssets(lamps: TrackLamp[]) {
+  public async loadBlenderAssets(lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
+    if (!this.carLoaded) {
+      const carGltf = await this.gltfLoader.loadAsync('/models/ae86_trueno.glb');
+      this.mountAE86Scene(carGltf.scene);
+      this.carLoaded = true;
+    }
+
+    const modelUrl = mapCfg?.modelUrl ?? '/models/akina_downhill.glb';
+    await this.switchTrackScene(modelUrl, lamps, mapCfg);
+  }
+
+  public async switchTrackScene(modelUrl: string, lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
     this.lampData = lamps;
-    const loader = new GLTFLoader();
 
-    const [trackGltf, carGltf] = await Promise.all([
-      loader.loadAsync('/models/akina_downhill.glb'),
-      loader.loadAsync('/models/ae86_trueno.glb'),
-    ]);
+    if (this.activeTrackGroup) {
+      this.scene.remove(this.activeTrackGroup);
+      this.activeTrackGroup = null;
+    }
 
-    // Tune track materials for crisp night visibility
-    trackGltf.scene.traverse((obj) => {
-      if ((obj as THREE.Mesh).isMesh) {
-        const mesh = obj as THREE.Mesh;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat && mat.map) {
-          mat.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-          mat.map.wrapS = THREE.RepeatWrapping;
-          mat.map.wrapT = THREE.RepeatWrapping;
+    let trackScene = this.trackCache.get(modelUrl);
+    if (!trackScene) {
+      const trackGltf = await this.gltfLoader.loadAsync(modelUrl);
+      trackScene = trackGltf.scene;
+      trackScene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          const mat = mesh.material as THREE.MeshStandardMaterial;
+          if (mat && mat.map) {
+            mat.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            mat.map.wrapS = THREE.RepeatWrapping;
+            mat.map.wrapT = THREE.RepeatWrapping;
+          }
         }
-      }
-    });
-    this.scene.add(trackGltf.scene);
+      });
+      this.trackCache.set(modelUrl, trackScene);
+    }
 
-    // Mount Blender AE86 scene inside carRoot
-    const ae86Scene = carGltf.scene;
+    this.scene.add(trackScene);
+    this.activeTrackGroup = trackScene;
+
+    // Apply per-stage night mountain atmosphere (sky, fog & streetlamp color!)
+    if (mapCfg) {
+      this.scene.background = new THREE.Color(mapCfg.skyColor);
+      this.scene.fog = new THREE.FogExp2(mapCfg.fogColor, mapCfg.fogDensity);
+      for (const pl of this.lampLights) {
+        pl.color.setHex(mapCfg.lampColor);
+      }
+    }
+  }
+
+  private mountAE86Scene(ae86Scene: THREE.Group) {
     this.carRoot.add(ae86Scene);
 
     // Extract articulated Blender hierarchy nodes!

@@ -19,7 +19,7 @@ python3 "$SCRIPT_DIR/generate_textures.py"
 echo "=== 2. Building AE86 Trueno (.blend + .glb) in Blender ==="
 "$BLENDER_BIN" --background --python "$SCRIPT_DIR/build_ae86.py"
 
-echo "=== 3. Building Mt. Akina Downhill Course (.blend + .glb + track_data.json) in Blender ==="
-"$BLENDER_BIN" --background --python "$SCRIPT_DIR/build_akina_track.py"
+echo "=== 3. Building 3 Initial D Touge Maps (Akina, Irohazaka, Myogi) in Blender ==="
+"$BLENDER_BIN" --background --python "$SCRIPT_DIR/build_touge_maps.py"
 
 echo "=== All Blender assets built successfully! ==="

@@ -129,21 +129,35 @@ def make_road_asphalt():
     print(f"[Tex] Saved {out}")
 
 
-def make_banner_texture(font_path):
-    out = os.path.join(TEX_DIR, "akina_banner.png")
+def make_banner_texture(font_path, filename, jp_title, en_subtitle, accent_rgba):
+    out = os.path.join(TEX_DIR, filename)
     w, h = 1024, 256
     img = Image.new("RGBA", (w, h), (16, 20, 28, 255))
     draw = ImageDraw.Draw(img)
-    # Red/White racing accent bars
-    draw.rectangle([0, 0, w, 18], fill=(210, 28, 36, 255))
-    draw.rectangle([0, h - 18, w, h], fill=(210, 28, 36, 255))
+    # Racing accent bars
+    draw.rectangle([0, 0, w, 18], fill=accent_rgba)
+    draw.rectangle([0, h - 18, w, h], fill=accent_rgba)
     if font_path:
-        f_jp = ImageFont.truetype(font_path, 92)
-        f_en = ImageFont.truetype(font_path, 42)
-        draw.text((58, 42), "秋名山 下坡", fill=(248, 248, 245, 255), font=f_jp)
-        draw.text((58, 156), "MT. AKINA DOWNHILL  •  TOUGE STAGE", fill=(245, 196, 48, 255), font=f_en)
+        f_jp = ImageFont.truetype(font_path, 88)
+        f_en = ImageFont.truetype(font_path, 40)
+        draw.text((54, 42), jp_title, fill=(248, 248, 245, 255), font=f_jp)
+        draw.text((54, 156), en_subtitle, fill=(245, 196, 48, 255), font=f_en)
     else:
-        draw.text((60, 90), "MT. AKINA DOWNHILL STAGE", fill=(248, 248, 245, 255))
+        draw.text((60, 90), en_subtitle, fill=(248, 248, 245, 255))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+def make_chevron_texture():
+    """Crisp Japanese yellow/black hairpin warning chevron sign texture."""
+    out = os.path.join(TEX_DIR, "chevron_arrow.png")
+    w, h = 256, 256
+    img = Image.new("RGB", (w, h), (242, 198, 18))
+    draw = ImageDraw.Draw(img)
+    # Black border
+    draw.rectangle([4, 4, w - 5, h - 5], outline=(16, 16, 18), width=12)
+    # Bold black chevron arrow pointing right (rotatable in 3D)
+    draw.polygon([(64, 38), (138, 38), (206, 128), (138, 218), (64, 218), (132, 128)], fill=(18, 18, 22))
     img.save(out)
     print(f"[Tex] Saved {out}")
 
@@ -154,4 +168,25 @@ if __name__ == "__main__":
     make_tofu_decal(fp)
     make_gunma_plate(fp)
     make_road_asphalt()
-    make_banner_texture(fp)
+    make_chevron_texture()
+    make_banner_texture(
+        fp,
+        "akina_banner.png",
+        "秋名山 下坡",
+        "MT. AKINA DOWNHILL  •  5 HAIRPINS",
+        (210, 28, 36, 255),
+    )
+    make_banner_texture(
+        fp,
+        "irohazaka_banner.png",
+        "伊呂波坂 下坡",
+        "IROHAZAKA PASS  •  7 CLIFF HAIRPINS",
+        (235, 128, 24, 255),
+    )
+    make_banner_texture(
+        fp,
+        "myogi_banner.png",
+        "妙義山 夜間峠道",
+        "MT. MYOGI NIGHTKIDS  •  HIGH-SPEED TOUGE",
+        (56, 168, 245, 255),
+    )

@@ -348,9 +348,9 @@ export class FastBoatDriftCar {
     const beta = speed > 1.8 ? Math.atan2(vRight, Math.max(1.8, Math.abs(vFwd))) : 0;
     const absBeta = Math.abs(beta);
 
-    // 2. Smooth Fast-Boat Heading Control (crisp, responsive bow turn-in, INSTANT straight-line lock on release!)
-    const steerInRate = 11.0;
-    const steerOutRate = 16.0;
+    // 2. Smooth Fast-Boat Heading Control (slightly snappier bow turn-in, INSTANT straight-line lock on release!)
+    const steerInRate = 12.5;
+    const steerOutRate = 16.5;
     this.steerInputFiltered = expDecay(
       this.steerInputFiltered,
       rawSteer,
@@ -360,9 +360,9 @@ export class FastBoatDriftCar {
 
     const isPro = this.assistMode === 'sim';
     // Speed-sensitive max boat turn rate (rad/s):
-    // Responsive (~1.65 rad/s) in 45-55 km/h hairpins, smooth & controlled (~0.92 rad/s) at 100 km/h sweepers!
-    const lowSpeedRamp = clamp(speed / 3.0, 0, 1);
-    const baseTurnRate = 2.05 / (1.0 + Math.pow(speed / 25.0, 1.2));
+    // ~13% snappier turn authority across both hairpins and fast sweepers!
+    const lowSpeedRamp = clamp(speed / 2.8, 0, 1);
+    const baseTurnRate = 2.32 / (1.0 + Math.pow(speed / 27.0, 1.2));
     // Handbrake or trail-braking pitches the bow faster into the apex to initiate a wide speedboat glide!
     const hbTurnMult = 1.0 + handbrake * 0.65 + brake * 0.22 + this.clutchKickBoost * 0.25;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
@@ -370,8 +370,8 @@ export class FastBoatDriftCar {
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
     const targetYawRate = -this.steerInputFiltered * baseTurnRate * hbTurnMult * lowSpeedRamp * reverseSign;
 
-    // Boat-like rotational inertia: smooth turn-in, crisp settling to 0 when you let go of A/D!
-    const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? 7.5 : 9.2) : 13.5;
+    // Boat-like rotational inertia: responsive turn-in, crisp settling to 0 when you let go of A/D!
+    const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? 8.6 : 10.4) : 14.0;
     this.yawRate = expDecay(this.yawRate, targetYawRate, yawTrackRate, dt);
     this.yaw += this.yawRate * dt;
 
@@ -560,13 +560,16 @@ export class FastBoatDriftCar {
     this.longG = expDecay(this.longG, clamp(rawLongG, -2.0, 2.0), 12, dt);
     this.latG = expDecay(this.latG, clamp(rawLatG, -2.0, 2.0), 12, dt);
 
-    // Expressive speedboat/touge suspension pitch (nose-dive on brake, squat on gas) & outward body roll!
+    // Realistic outward centrifugal body roll!
+    // In Three.js (-Z forward, +X right, +Y up), +Z roll tilts roof LEFT (-X).
+    // Turning RIGHT => latG > 0 => +dynRoll => car leans LEFT (outward)!
+    // Turning LEFT  => latG < 0 => -dynRoll => car leans RIGHT (outward)!
     const targetDynPitch = clamp(this.longG * 0.042, -0.065, 0.045);
-    const targetDynRoll = clamp(-this.latG * 0.055, -0.095, 0.095);
-    // Physical gutter dip tilt when left or right wheels drop into the 14cm drainage gutter!
+    const targetDynRoll = clamp(this.latG * 0.072, -0.115, 0.115);
+    // Physical gutter dip tilt: left wheels dropping into left gutter tilts roof LEFT (+Z)!
     const leftIn = (this.wheels[0].inGutter ? 1 : 0) + (this.wheels[2].inGutter ? 1 : 0);
     const rightIn = (this.wheels[1].inGutter ? 1 : 0) + (this.wheels[3].inGutter ? 1 : 0);
-    const targetGutterRoll = (rightIn - leftIn) * 0.052;
+    const targetGutterRoll = (leftIn - rightIn) * 0.055;
 
     this.dynPitch = expDecay(this.dynPitch, targetDynPitch, 9.5, dt);
     this.dynRoll = expDecay(this.dynRoll, targetDynRoll, 9.5, dt);
