@@ -107,32 +107,34 @@ export class DriftCarPhysics {
   public driftIntensity = 0;  // 0..1 for VFX & audio
   public steerAngleRad = 0;   // Bicycle model front steering angle (rad, + right / - left)
 
-  // Scaled faithfully from /Users/louisng/drifter/src/entities/Car.js to 3D meters & 10.4m Akina road width!
+  // Tuned faithfully to /Users/louisng/drifter/src/entities/Car.js:
+  // - Realistic high-speed understeer in normal grip mode (NOT godly on rails — you MUST drift hairpins!)
+  // - Juicy, generous sideways slide in drift mode (low driftGripStrength + 2.75x driftTurnBoost!)
   private readonly drifterCfg = {
     scale: 0.105,
-    acceleration: 11.0,           // m/s² punchy AE86 touge pull
+    acceleration: 11.2,           // m/s² punchy AE86 touge pull
     brakeDecel: 17.5,             // m/s² crisp touge service brakes
     minSpeedToTurn: 1.0,          // m/s
-    wheelbase: 2.85,              // matches real AE86 2.4m scale for agile 20m hairpin carving!
-    maxSteerAngle: 0.74,          // rad (~42° at standstill, tapers cleanly with v²)
-    steerRate: 8.0,               // exact drifter steerRate
-    steerReturnRate: 12.0,        // exact drifter steerReturnRate (zero self-turn on release!)
-    steerSpeedDecay: 13.0,        // m/s quadratic speed decay (calm at 100+ km/h, agile at 55-75 km/h)
+    wheelbase: 4.15,              // matches drifter 40px*0.105 => realistic non-drift turning (not godly!)
+    maxSteerAngle: 0.88,          // rad (exact drifter ~0.9 rad)
+    steerRate: 7.5,               // smooth crisp response
+    steerReturnRate: 12.0,        // clean return to center -> goes dead-straight on release
+    steerSpeedDecay: 10.2,        // m/s (exact drifter quadratic decay => high-speed understeer!)
     rollingResistance: 0.15,      // m/s²
     airDrag: 0.0092,              // top speed ~124 km/h flat, ~135 km/h downhill
-    sidewaysDragMultiplier: 0.12, // gentle angle-based scrub
-    driftActivationThreshold: 0.2,
-    driftRecoveryThreshold: 0.1,
-    minDriftSpeed: 5.25,          // m/s (~19 km/h)
-    exitDriftSpeed: 3.15,         // m/s (~11 km/h)
-    frictionBuildRate: 7.0,
-    frictionRecoverRate: 13.5,
-    driftTurnBoost: 2.15,         // drifter agile drift turn boost
-    normalGripStrength: 0.11,     // * 60 = 6.6 /s (tight grip)
-    driftGripStrength: 0.052,     // * 60 = 3.1 /s (buttery slide that carves 20m 3D Akina hairpins!)
-    handbrakeDeceleration: 11.5,  // m/s²
+    sidewaysDragMultiplier: 0.08, // preserves thrilling sideways drift momentum
+    driftActivationThreshold: 0.16, // initiates smoothly on handbrake OR aggressive turn-in
+    driftRecoveryThreshold: 0.08,   // hysteresis keeps drift alive across left->right transitions
+    minDriftSpeed: 5.0,           // m/s (~18 km/h)
+    exitDriftSpeed: 3.0,          // m/s (~11 km/h)
+    frictionBuildRate: 8.0,       // fast slide build-up
+    frictionRecoverRate: 5.5,     // slower grip recovery so slides stay juicy & chainable!
+    driftTurnBoost: 2.75,         // strong reward for drifting: unlocks hairpin rotation!
+    normalGripStrength: 0.085,    // * 60 = 5.1 /s (natural slight slip when pushing hard)
+    driftGripStrength: 0.028,     // * 60 = 1.68 /s (true drifter 0.03 deep sideways slide!)
+    handbrakeDeceleration: 10.5,  // m/s² (exact drifter 100 * 0.105)
     handbrakeFriction: 1.0,
-    handbrakeFrictionRate: 15.0,
+    handbrakeFrictionRate: 16.0,
   };
 
   // Drivetrain state

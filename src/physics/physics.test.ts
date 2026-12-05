@@ -256,16 +256,16 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
       let steer = Math.max(-1, Math.min(1, -yawErr * 1.8));
       let hb = 0;
       let brk = 0;
-      let thr = aim.isHairpin ? 0.72 : 0.95;
-      if (i < 16) {
-        // Trail brake on 80 km/h hairpin approach, then kick handbrake into drift!
-        brk = 0.75;
+      let thr = aim.isHairpin ? 0.62 : 0.95;
+      if (i < 24) {
+        // Real touge hairpin entry: brake from 80 -> ~60 km/h, then kick handbrake into deep drift!
+        brk = 0.85;
         thr = 0;
         steer = -0.6;
-      } else if (i < 30) {
+      } else if (i < 42) {
         steer = -1;
         hb = 1;
-        thr = 0.2;
+        thr = 0.15;
       }
       car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
       maxDrift = Math.max(maxDrift, Math.abs(car.driftAngleDeg));
