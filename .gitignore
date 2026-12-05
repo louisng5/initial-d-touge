@@ -4,3 +4,4 @@ dist/
 *.log
 .vite/
 blend_sources/*.blend1
+logs/

@@ -67,18 +67,23 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     const track = loadAkinaTrack();
     const car = new DriftCarPhysics(track);
 
-    // Get up to corner entry speed
-    for (let i = 0; i < 150; i++) {
-      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
-    }
+    // Start on right edge at touge corner-entry speed (~68 km/h) so we have full road width (~9m)
+    car.x = 3.2;
+    car.vx = 0;
+    car.vz = -19.0;
+    car.gear = 2;
+    car.rpm = 5600;
+    for (const w of car.wheels) w.omega = 19.0 / AE86_SPEC.frontTire.radius;
+
     // Initiate left drift with steer + brief handbrake
-    for (let i = 0; i < 22; i++) {
-      car.update(1 / 60, { throttle: 0.4, brake: 0, steer: -0.9, handbrake: 1, clutch: 0 });
-    }
-    // Hold drift with throttle and counter-steer
     let peakDrift = 0;
-    for (let i = 0; i < 90; i++) {
-      car.update(1 / 60, { throttle: 0.85, brake: 0, steer: 0.25, handbrake: 0, clutch: 0 });
+    for (let i = 0; i < 16; i++) {
+      car.update(1 / 60, { throttle: 0.4, brake: 0, steer: -0.95, handbrake: 1, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+    // Hold drift smoothly on throttle into the left corner (before crossing entire 9m road)
+    for (let i = 0; i < 36; i++) {
+      car.update(1 / 60, { throttle: 0.9, brake: 0, steer: -0.45, handbrake: 0, clutch: 0 });
       peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
     }
 
@@ -191,5 +196,30 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     expect(car.yaw).toBeLessThan(-0.45);
     expect(car.vx).toBeGreaterThan(5.0);
     expect(car.x - -3.2).toBeGreaterThan(2.0);
+  });
+
+  it('stops turning and goes dead-straight at 100 km/h when arrow keys are released (telemetry regression)', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+
+    // 100 km/h (27.8 m/s) straight along -Z (replicating t=6.77 in real driving log)
+    car.vx = 0;
+    car.vz = -27.8;
+    car.gear = 3;
+    car.rpm = 5600;
+    for (const w of car.wheels) w.omega = 27.8 / AE86_SPEC.frontTire.radius;
+
+    // Brief 0.25s right tap
+    for (let i = 0; i < 15; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    // Release arrow keys for 0.65s while keeping full throttle
+    for (let i = 0; i < 40; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+
+    // Car MUST settle straight (no runaway self-turning like the old -20 deg/s bug!)
+    expect(Math.abs((car.yawRate * 180) / Math.PI)).toBeLessThan(6.0);
+    expect(Math.abs(car.driftAngleDeg)).toBeLessThan(3.0);
   });
 });

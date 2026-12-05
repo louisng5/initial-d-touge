@@ -1,5 +1,6 @@
 import './style.css';
 import { TougeSoundEngine } from './audio/soundEngine';
+import { FlightRecorder } from './game/flightRecorder';
 import { InputManager } from './game/input';
 import { TougeSceneManager } from './game/sceneManager';
 import { DriftVFX } from './game/vfx';
@@ -32,6 +33,7 @@ async function bootstrap() {
   const vfx = new DriftVFX(sceneMgr.scene);
   const sound = new TougeSoundEngine();
   const hud = new TougeHUD(trackData);
+  const recorder = new FlightRecorder();
 
   // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
   await sceneMgr.loadBlenderAssets(trackData.lamps);
@@ -51,6 +53,7 @@ async function bootstrap() {
   btnStart.addEventListener('click', () => {
     sound.unlock();
     started = true;
+    recorder.reset();
     startOverlay.classList.add('hidden');
   });
 
@@ -58,6 +61,7 @@ async function bootstrap() {
     car.resetToStart();
     vfx.clearSkidMarks();
     sceneMgr.snapCamera(car);
+    recorder.reset();
   });
 
   // Quick-tuning controls
@@ -123,6 +127,7 @@ async function bootstrap() {
       car.resetToStart();
       vfx.clearSkidMarks();
       sceneMgr.snapCamera(car);
+      recorder.reset();
     }
     if (actions.resetOnTrack) {
       car.resetAtS(car.trackProj.s);
@@ -143,6 +148,7 @@ async function bootstrap() {
     // Step 240Hz realistic Pacejka drift physics (hold cleanly in 1st gear while on Start screen)
     if (started) {
       car.update(dt, controls);
+      recorder.record(dt, controls, car);
     }
     const tel = car.getTelemetry();
 
