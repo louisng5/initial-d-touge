@@ -511,15 +511,21 @@ export class FastBoatDriftCar {
     this.x += this.vx * dt;
     this.z += this.vz * dt;
 
-    // 6. Project onto Akina 3D Track & Smooth Glancing Guardrail Collisions
+    // 6. Project onto Akina 3D Track & Exact 4-Corner Oriented Bounding Box Guardrail Containment!
+    // Project AE86 oriented half-extents (0.86m half-width x 2.16m half-length) onto track normal
+    // so NO corner (front nose OR rear bumper, even perpendicular at 90°) can EVER clip outside the guardrail!
     this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
     this.trackHintIdx = this.trackProj.index;
 
-    const maxLat = this.track.data.guardrailOffset - 0.88;
+    const cosLat = Math.abs(nRightX * this.trackProj.rx + nRightZ * this.trackProj.rz);
+    const sinLat = Math.abs(nFwdX * this.trackProj.rx + nFwdZ * this.trackProj.rz);
+    const carLatExtent = cosLat * 0.86 + sinLat * 2.16;
+    const maxLat = Math.max(1.2, this.track.data.guardrailOffset - carLatExtent - 0.08);
+
     if (Math.abs(this.trackProj.lateralOffset) > maxLat) {
       const side = Math.sign(this.trackProj.lateralOffset);
       const excess = Math.abs(this.trackProj.lateralOffset) - maxLat;
-      // Push smoothly back inside guardrail
+      // Push smoothly back so all 4 corners remain strictly inside the guardrail
       this.x -= this.trackProj.rx * side * excess;
       this.z -= this.trackProj.rz * side * excess;
 
@@ -530,13 +536,23 @@ export class FastBoatDriftCar {
         if (impactSpeed > 1.5) {
           this.guardrailImpact = Math.max(this.guardrailImpact, clamp(impactSpeed / 14, 0.15, 1.0));
         }
-        // Bounce gently inward (restitution 0.22) and scrub 12% tangent speed
+        // Bounce gently inward and scrub a bit of tangent speed
         const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * 0.88;
-        const bouncedN = -vTrackN * 0.22;
+        const bouncedN = -vTrackN * 0.18;
         this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
         this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
-        this.yawRate *= 0.5;
+        this.yawRate *= 0.4;
       }
+
+      // Gentle wall-glance alignment: if nose/tail hits fence at steep angle, nudge yaw toward parallel so car doesn't wedge!
+      const trackYaw = -Math.atan2(this.trackProj.fx, -this.trackProj.fz);
+      let wallYawErr = trackYaw - this.yaw;
+      while (wallYawErr > Math.PI) wallYawErr -= Math.PI * 2;
+      while (wallYawErr < -Math.PI) wallYawErr += Math.PI * 2;
+      if (Math.abs(wallYawErr) > 0.25 && Math.abs(wallYawErr) < 2.2) {
+        this.yaw += Math.sign(wallYawErr) * Math.min(Math.abs(wallYawErr), 2.8 * dt);
+      }
+
       this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
       this.trackHintIdx = this.trackProj.index;
     }

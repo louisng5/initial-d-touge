@@ -87,9 +87,11 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     fastBoat.setWorldPose(pFast.centerX, pFast.elevationY, pFast.centerZ, yawFast, pFast.fx * 29.2, pFast.fz * 29.2);
 
     let maxFastLat = 0;
+    let fastHitGuardrail = false;
     for (let i = 0; i < 150; i++) {
       fastBoat.update(1 / 60, { throttle: 0.8, brake: 0, steer: -1, handbrake: 0, clutch: 0 });
       maxFastLat = Math.max(maxFastLat, fastBoat.trackProj.lateralOffset);
+      if (fastBoat.guardrailImpact > 0.1) fastHitGuardrail = true;
     }
 
     // 2) Brake from 85 km/h down to ~50 km/h before Hairpin 1, pitch bow in, and glide cleanly around!
@@ -141,7 +143,8 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       peakSlowDrift: +peakSlowDrift.toFixed(1),
     });
 
-    expect(maxFastLat).toBeGreaterThan(4.6);
+    expect(fastHitGuardrail).toBe(true);
+    expect(maxFastLat).toBeGreaterThan(4.0);
     expect(car.trackProj.s).toBeGreaterThan(hp1.s + 60);
     expect(maxSlowLat).toBeLessThan(4.8);
     expect(peakSlowDrift).toBeGreaterThan(15);
@@ -226,5 +229,37 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       expect(Math.hypot(car.vx, car.vz) * 3.6).toBeGreaterThan(40);
       expect(Number.isFinite(car.x) && Number.isFinite(car.y) && Number.isFinite(car.z)).toBe(true);
     }
+  });
+
+  it('keeps all 4 corners of the AE86 strictly inside the guardrails even when ramming perpendicular at 80 km/h', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(60);
+    // Point car perpendicular (90 deg right) directly at the right guardrail at 80 km/h!
+    const roadYaw = -Math.atan2(p.fx, -p.fz);
+    const perpYaw = roadYaw - Math.PI / 2;
+    car.setWorldPose(p.centerX, p.elevationY, p.centerZ, perpYaw, p.rx * 22.0, p.rz * 22.0);
+
+    const guardrail = track.data.guardrailOffset;
+    let maxCornerLat = 0;
+    for (let i = 0; i < 60; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      const fwdX = -Math.sin(car.yaw);
+      const fwdZ = -Math.cos(car.yaw);
+      const rightX = Math.cos(car.yaw);
+      const rightZ = -Math.sin(car.yaw);
+      // Check all 4 outer bumper corners of AE86 (±0.82m width, ±2.10m length)
+      for (const sx of [-0.82, 0.82]) {
+        for (const sz of [-2.10, 2.10]) {
+          const cx = car.x + rightX * sx + fwdX * sz;
+          const cz = car.z + rightZ * sx + fwdZ * sz;
+          const cLat = Math.abs(track.project(cx, cz, car.trackProj.index).lateralOffset);
+          maxCornerLat = Math.max(maxCornerLat, cLat);
+        }
+      }
+    }
+
+    console.log('[GUARDRAIL OBB]', { maxCornerLat: +maxCornerLat.toFixed(2), guardrail });
+    expect(maxCornerLat).toBeLessThan(guardrail);
   });
 });

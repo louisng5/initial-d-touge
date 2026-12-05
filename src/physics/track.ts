@@ -88,7 +88,8 @@ export class TougeTrack {
     };
 
     if (hintIndex >= 0 && hintIndex < n) {
-      searchRange(hintIndex - 28, hintIndex + 28);
+      // ±14 samples (~28m) prevents jumping across a tight hairpin apex to the opposite leg!
+      searchRange(hintIndex - 14, hintIndex + 14);
       if (bestDistSq > 400) {
         bestDistSq = Infinity;
         searchRange(0, n - 1);
