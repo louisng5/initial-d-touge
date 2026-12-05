@@ -359,12 +359,13 @@ export class FastBoatDriftCar {
     );
 
     const isPro = this.assistMode === 'sim';
-    // Speed-sensitive max boat turn rate (rad/s):
-    // ~13% snappier turn authority across both hairpins and fast sweepers!
+    // Balanced speed-sensitive heading turn rate (rad/s):
+    // Agile in 45-55 km/h hairpins, weighty & measured at 95-120 km/h
+    // so heading & movement direction stay harmoniously balanced!
     const lowSpeedRamp = clamp(speed / 2.8, 0, 1);
-    const baseTurnRate = 2.32 / (1.0 + Math.pow(speed / 27.0, 1.2));
-    // Handbrake or trail-braking pitches the bow faster into the apex to initiate a wide speedboat glide!
-    const hbTurnMult = 1.0 + handbrake * 0.65 + brake * 0.22 + this.clutchKickBoost * 0.25;
+    const baseTurnRate = 2.25 / (1.0 + Math.pow(speed / 19.5, 1.45));
+    // Handbrake or trail-braking pitches the bow crisply into the apex when intentionally starting a deep drift!
+    const hbTurnMult = 1.0 + handbrake * 0.78 + brake * 0.24 + this.clutchKickBoost * 0.28;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
 
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
@@ -432,26 +433,23 @@ export class FastBoatDriftCar {
       }
     }
 
-    // 4. FAST-BOAT WATER-KEEL LATERAL MOMENTUM (THE SIGNATURE FEEL!)
-    // Finite Newtonian lateral acceleration cap (~1.22G Fast Boat / ~1.04G Pro Boat) means:
-    // - Entering a 20m hairpin at 105 km/h without braking WILL wash wide to the outer wall!
-    // - Braking to ~50 km/h and pitching the nose early creates a silky, buttery 20°-38° boat slide!
-    // - Releasing A/D smoothly bites the keel back in so the boat locks straight without fishtailing!
-    const baseKeelStiffness = isPro ? 2.0 : 2.55;
-    const baseMaxLatG = isPro ? 1.04 : 1.24;
+    // 4. FAST-BOAT WATER-KEEL LATERAL MOMENTUM (Balanced Heading vs Movement-Direction Carving!)
+    // High small-angle keel bite (6.4) makes movement direction closely track your nose on high-speed sweepers (no plowing straight!),
+    // while progressive keel softening past 7° + Space handbrake + Newtonian lateral-G cap deliver lush 20°-35° hairpin drifts!
+    const baseKeelStiffness = isPro ? 4.8 : 6.4;
+    const baseMaxLatG = isPro ? 1.24 : 1.44;
 
-    // Sliding / handbrake / throttle-in-drift lowers keel bite like a speedboat planing sideways on water;
-    // releasing steering keys boosts keel recovery so the boat settles dead-straight effortlessly!
-    const slideFactor = clamp((absBeta - 0.12) / 0.42, 0, 1);
-    const straightRecover = Math.abs(rawSteer) < 0.05 && handbrake < 0.1 ? 1.45 : 1.0;
-    const throttleSlide = throttle * slideFactor * 0.42 + this.clutchKickBoost * 0.35;
+    // Progressive keel release past 6.5° (0.11 rad) or Space handbrake -> juicy 20°-35° boat drifts in hairpins!
+    const slideFactor = clamp((absBeta - 0.11) / 0.34, 0, 1);
+    const straightRecover = Math.abs(rawSteer) < 0.05 && handbrake < 0.1 ? 1.35 : 1.0;
+    const driftSoften = slideFactor * (0.52 + throttle * 0.24) + this.clutchKickBoost * 0.38;
     const keelStiffness =
       handbrake > 0.1
-        ? baseKeelStiffness * (1.0 - handbrake * 0.68)
-        : baseKeelStiffness * (1.0 - throttleSlide) * straightRecover;
+        ? baseKeelStiffness * (1.0 - handbrake * 0.84)
+        : baseKeelStiffness * Math.max(0.24, 1.0 - driftSoften) * straightRecover;
 
     const maxLatAccel =
-      (handbrake > 0.1 ? baseMaxLatG * (1.0 - handbrake * 0.30) : baseMaxLatG * (1.0 - slideFactor * 0.08)) * 9.81;
+      (handbrake > 0.1 ? baseMaxLatG * (1.0 - handbrake * 0.44) : baseMaxLatG * (1.0 - slideFactor * 0.10)) * 9.81;
 
     // Natural road banking gravity pulling slightly into the banked corner
     const bankGravityLat = -9.81 * Math.sin(this.trackProj.bank) * headingAlongRoad;

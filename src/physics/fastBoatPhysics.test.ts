@@ -121,14 +121,14 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       const steer = Math.max(-1, Math.min(1, -yawErr * 2.2));
       const speedKmh = Math.hypot(car.vx, car.vz) * 3.6;
       let brk = 0;
-      let thr = aim.isHairpin ? (speedKmh > 52 ? 0.25 : 0.72) : 0.9;
+      let thr = aim.isHairpin ? (speedKmh > 58 ? 0.35 : 0.85) : 0.92;
       let hb = 0;
-      if (proj.s < hp1.s + 4 && speedKmh > 48) {
+      if (proj.s < hp1.s + 3 && speedKmh > 56) {
         brk = 0.95;
         thr = 0;
-      } else if (proj.s > hp1.s && proj.s < hp1.s + 7 && Math.abs(car.driftAngleDeg) < 16) {
-        hb = 0.7;
-        thr = 0.35;
+      } else if (proj.s > hp1.s && proj.s < hp1.s + 10 && Math.abs(car.driftAngleDeg) < 20) {
+        hb = 1.0;
+        thr = 0.45;
       }
       car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
       maxSlowLat = Math.max(maxSlowLat, car.trackProj.lateralOffset);
@@ -261,5 +261,37 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
 
     console.log('[GUARDRAIL OBB]', { maxCornerLat: +maxCornerLat.toFixed(2), guardrail });
     expect(maxCornerLat).toBeLessThan(guardrail);
+  });
+
+  it('balances heading turn rate vs movement direction at 95 km/h (velocity genuinely curves with nose instead of plowing straight)', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(40);
+    const yaw0 = -Math.atan2(p.fx, -p.fz);
+    // Start on left side of straight at 95 km/h (26.4 m/s)
+    car.setWorldPose(p.centerX - p.rx * 3.0, p.elevationY, p.centerZ - p.rz * 3.0, yaw0, p.fx * 26.4, p.fz * 26.4);
+    const velYaw0 = Math.atan2(-car.vx, -car.vz);
+
+    // Hold right turn for 0.55s at 95 km/h (no handbrake)
+    let peakDrift = 0;
+    for (let i = 0; i < 33; i++) {
+      car.update(1 / 60, { throttle: 0.9, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+    const headingTurnDeg = Math.abs(((car.yaw - yaw0) * 180) / Math.PI);
+    const velYaw1 = Math.atan2(-car.vx, -car.vz);
+    const velTurnDeg = Math.abs(((velYaw1 - velYaw0) * 180) / Math.PI);
+
+    console.log('[95KMH BALANCE]', {
+      headingTurnDeg: +headingTurnDeg.toFixed(1),
+      velTurnDeg: +velTurnDeg.toFixed(1),
+      peakDriftDeg: +peakDrift.toFixed(1),
+      ratio: +(velTurnDeg / Math.max(1, headingTurnDeg)).toFixed(2),
+    });
+
+    // Movement direction must follow at least 55% of the nose turn at 95 km/h (no plowing straight sideways!)
+    expect(velTurnDeg).toBeGreaterThan(8.5);
+    expect(velTurnDeg / headingTurnDeg).toBeGreaterThan(0.55);
+    expect(peakDrift).toBeLessThan(18.0);
   });
 });
