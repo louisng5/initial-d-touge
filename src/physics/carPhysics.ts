@@ -381,30 +381,35 @@ export class DriftCarPhysics {
     let steerNorm = steerShaped;
     if (this.assistMode === 'sat-assist' && vFwd > 2.5) {
       const absBeta = Math.abs(beta);
-      // Speed-sensitive grip steering scale: calm & accurate at 100 km/h, full lock in slow hairpins
-      const baseSpeedScale = 0.36 + 0.64 / (1.0 + (speed / 24) * (speed / 24));
-      const driverSteer = steerShaped * baseSpeedScale;
 
-      // SAT counter-steer activates smoothly only when actually drifting (> 9°):
-      // - When driver releases keys (rawSteer == 0): SAT aligns ~88% toward beta to straighten cleanly!
-      // - When driver holds the TURN direction (e.g. Right during a Right drift): SAT stabilizes at
-      //   ~55% of beta so front wheels ALWAYS keep strong cornering bite INTO the turn (never stealing
-      //   the wheel to steer the wrong way!)
-      const satRamp = Math.max(0, Math.min(1, (absBeta - 0.14) / 0.16));
-      const handbrakeSuppression = 1.0 - handbrake * 0.55;
+      // PEAK-GRIP SLIP-LIMITED STEERING (eliminates 43° front-tire scrub understeer!):
+      // At speed, a real tire delivers MAXIMUM cornering force at ~10°–14° slip angle relative
+      // to the car's velocity vector (beta). Exceeding that just scrubs grip and plows straight!
+      // Therefore:
+      //  - Optimal peak front slip angle tapers smoothly from full lock (45°) at low speed
+      //    to ~13°–17° at 60–110 km/h (right on the Pacejka lateral grip peak!).
+      //  - During a drift, the wheel angle naturally orbits around `beta` (velocity vector):
+      //      * Holding TURN direction adds optimal peak front slip INTO the turn -> car carves tightly!
+      //      * Releasing keys aligns front wheels toward `beta` -> smooth straight recovery!
+      //      * Holding COUNTER-STEER widens/exits the drift cleanly!
+      const optimalSlipRad =
+        (13.5 + 31.5 / (1.0 + (speed / 12.5) * (speed / 12.5))) * (Math.PI / 180);
+
+      // Base SAT alignment toward velocity direction beta (active once sliding > 5°)
+      const satRamp = Math.max(0, Math.min(1, (absBeta - 0.08) / 0.14));
+      const handbrakeSuppression = 1.0 - handbrake * 0.65;
       const holdingTurnDir = steerShaped * beta < -0.05;
-      // Below ~25°: keep front wheels biting INTO the turn (satGain ~0.62) so car carves cleanly!
-      // Above ~25°: smoothly ramp SAT counter-steer toward 1.05 so drift holds smoothly at 25°–42° (never spins to 80°!)
-      const highAngleRamp = Math.max(0, Math.min(1, (absBeta - 0.40) / 0.28));
-      const satGain = holdingTurnDir ? 0.62 + 0.44 * highAngleRamp : 0.90;
-      const satCounterSteer =
-        (beta * satGain + this.yawRate * 0.13) / this.spec.maxSteerRad;
 
-      const driverAuthority = holdingTurnDir ? Math.max(0.28, 1.0 - highAngleRamp * 0.72) : 1.0;
-      steerNorm = Math.max(
-        -1,
-        Math.min(1, driverSteer * driverAuthority + satCounterSteer * satRamp * handbrakeSuppression)
-      );
+      // When holding turn direction at moderate drift (<30°), keep full peak-grip front bite INTO the turn;
+      // above 30° smoothly blend toward velocity alignment so drift glides at 25°–42° without spinning!
+      const highAngleRamp = Math.max(0, Math.min(1, (absBeta - 0.44) / 0.26));
+      const baseAlignAngle = beta * (holdingTurnDir ? 0.48 + 0.50 * highAngleRamp : 0.90) + this.yawRate * 0.09;
+
+      // Driver steering commands optimal peak-grip front slip angle around the alignment baseline
+      const driverSlipAngle = steerShaped * optimalSlipRad * (holdingTurnDir ? 1.0 - 0.55 * highAngleRamp : 1.0);
+      const targetWheelAngle = driverSlipAngle + baseAlignAngle * satRamp * handbrakeSuppression;
+
+      steerNorm = Math.max(-1, Math.min(1, targetWheelAngle / this.spec.maxSteerRad));
     } else if (this.assistMode === 'sim') {
       const satReturn =
         Math.abs(rawSteer) < 0.05 && vFwd > 4.0 && Math.abs(beta) > 0.16
@@ -818,41 +823,65 @@ export class DriftCarPhysics {
       totalCarRight -= (vRight / speed) * dragMag;
     }
 
-    // Yaw aerodynamic + straight-line caster stability + drift cornering vectoring
-    totalYawTorque -= this.yawRate * (340 + speed * 22.0);
+    // Yaw aerodynamic + straight-line caster stability + Initial D hairpin drift dynamics
+    totalYawTorque -= this.yawRate * (260 + speed * 14.0);
     if (this.assistMode === 'sat-assist' && speed > 3.5) {
       const absBeta = Math.abs(beta);
       // 1. Straight-line stability: whenever driver releases Left/Right arrows, smoothly settle
-      //    yawRate AND damp residual lateral slide so the car straightens out effortlessly!
+      //    yawRate & residual lateral slide so the car tracks dead-straight effortlessly!
       if (Math.abs(rawSteer) < 0.05) {
         const straightBlend = Math.max(0, Math.min(1, 1.0 - (absBeta - 0.14) / 0.28));
-        totalYawTorque -= this.yawRate * (1350 + speed * 48.0) * straightBlend;
-        // Gentle lateral slide recovery when hands are off steering (helps exit drifts straight!)
+        totalYawTorque -= this.yawRate * (1450 + speed * 50.0) * straightBlend;
         if (absBeta < 0.35 && handbrake < 0.1) {
-          totalCarRight -= vRight * this.spec.mass * 1.45 * straightBlend;
+          totalCarRight -= vRight * this.spec.mass * 1.65 * straightBlend;
         }
       }
-      // 2. Smooth drift angle ceiling: if nose keeps over-rotating past 20°, cushion yaw spin smoothly
-      const overRotating = beta * this.yawRate > 0;
-      if (overRotating && absBeta > 0.34) {
-        const excessAngle = absBeta - 0.34;
-        totalYawTorque -= Math.sign(this.yawRate) * excessAngle * (3600 + Math.abs(this.yawRate) * 2400);
+
+      // 2. Power-On Drift Maintenance: when the driver is actively steering INTO a turn while
+      //    drifting (or tapping handbrake) with throttle applied, sustain a lively, fluid
+      //    20°–35° drift rotation instead of understeering straight out of the hairpin!
+      if (Math.abs(steerShaped) > 0.35 && (throttle > 0.3 || handbrake > 0.2) && speed > 8.0) {
+        const turnSign = -Math.sign(steerShaped); // +yawRate for Left (-steer), -yawRate for Right (+steer)
+        const targetDriftBeta = -turnSign * 0.44; // ~25 deg sweet-spot drift angle (beta opposite to steer)
+        const currentBetaIntoTurn = beta * Math.sign(targetDriftBeta);
+        // If already initiated (absBeta > 8° or handbrake pulled) and below target 26° drift angle,
+        // apply smooth rear power-over yaw moment so the tail glides cleanly through the entire hairpin!
+        if ((absBeta > 0.12 || handbrake > 0.2) && currentBetaIntoTurn < 0.42) {
+          const deficit = Math.max(0, 0.42 - currentBetaIntoTurn);
+          const powerOverTorque =
+            turnSign * deficit * Math.abs(steerShaped) * (0.45 + 0.55 * throttle + 0.55 * handbrake) * 2400;
+          totalYawTorque += powerOverTorque;
+        }
       }
-      // 3. True Drift Cornering Carve: when drifting (nose angled into the turn),
-      //    combined tire bite + angled rear thrust curves the car's ACTUAL movement vector
-      //    strongly INTO the corner direction so drifting right truly moves & turns RIGHT!
-      if (absBeta > 0.10) {
+
+      // 3. Smooth drift angle ceiling: if nose keeps over-rotating past 22°, cushion yaw spin smoothly
+      const overRotating = beta * this.yawRate > 0;
+      if (overRotating && absBeta > 0.38) {
+        const excessAngle = absBeta - 0.38;
+        totalYawTorque -= Math.sign(this.yawRate) * excessAngle * (3800 + Math.abs(this.yawRate) * 2400);
+      }
+
+      // 4. True Drift Cornering Carve & Speed Scrub:
+      //    When sliding sideways through a corner, real tire scrub trims excess entry speed smoothly
+      //    while angled thrust + sidewall bite curves the car's trajectory tightly around the hairpin!
+      if (absBeta > 0.09) {
         const turnDir = -Math.sign(beta); // drifting RIGHT (beta < 0) => +right
-        const steerBoost = steerShaped * turnDir > 0 ? 1.35 : 0.85;
-        const throttleBoost = 0.55 + 0.65 * throttle;
+        const holdingTurn = steerShaped * turnDir > 0.1;
+        const steerBoost = holdingTurn ? 1.35 : 0.72;
+        const throttleBoost = 0.65 + 0.55 * throttle;
         const carveForce =
           turnDir *
-          Math.min(1.0, (absBeta - 0.08) / 0.32) *
+          Math.min(1.15, (absBeta - 0.06) / 0.26) *
           steerBoost *
           throttleBoost *
           this.spec.mass *
           6.8;
         totalCarRight += carveForce;
+
+        // Realistic sideways tire scrub trims excessive hairpin entry speed (>58 km/h) cleanly
+        if (speed > 16.0 && holdingTurn) {
+          totalCarFwd -= (speed - 16.0) * Math.min(1.0, absBeta / 0.32) * this.spec.mass * 0.62;
+        }
       }
     }
 
@@ -919,18 +948,25 @@ export class DriftCarPhysics {
       // Normal velocity into guardrail
       const vn = (this.vx * postProj.rx + this.vz * postProj.rz) * side;
       if (vn > 0) {
-        // Guardrail impact impulse + metallic scrape friction
-        const restitution = 0.22;
+        // Guardrail impact impulse + smooth glance-off along track direction (never dead-sticks nose-in!)
+        const restitution = 0.18;
         this.vx -= postProj.rx * side * vn * (1 + restitution);
         this.vz -= postProj.rz * side * vn * (1 + restitution);
-        // Tangential scrape drag
-        this.vx *= 0.96;
-        this.vz *= 0.96;
-        this.yawRate *= 0.65;
+        // Tangential scrape drag (lighter so you glance smoothly along the rail)
+        this.vx *= 0.985;
+        this.vz *= 0.985;
+        this.yawRate *= 0.55;
+
+        // Gently deflect nose away from the wall toward track tangent so car never gets wedged at 1 km/h!
+        const trackYaw = -Math.atan2(postProj.fx, -postProj.fz);
+        let yawDiff = trackYaw - this.yaw;
+        while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+        while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+        this.yaw += yawDiff * Math.min(0.28, 6.0 * dt);
+
         if (vn > 1.2) {
           this.guardrailImpact = Math.min(1.0, vn / 12.0);
-          // Break current drift combo on hard wall hit
-          if (vn > 3.5) {
+          if (vn > 4.2) {
             this.currentCombo = 0;
             this.comboMultiplier = 1.0;
           }

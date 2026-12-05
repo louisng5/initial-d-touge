@@ -33,8 +33,8 @@ os.makedirs(os.path.dirname(GLB_OUT), exist_ok=True)
 os.makedirs(os.path.dirname(JSON_OUT), exist_ok=True)
 
 # Road cross-section parameters (meters)
-ROAD_HALF_WIDTH = 4.6       # Total drivable tarmac width = 9.2 m (2 generous touge lanes)
-GUTTER_WIDTH = 0.68         # Recessed Japanese concrete drainage gutter width
+ROAD_HALF_WIDTH = 5.2       # Generous 10.4m touge tarmac width for smooth tandem-style drifting!
+GUTTER_WIDTH = 0.72         # Recessed Japanese concrete drainage gutter width
 GUTTER_DEPTH = 0.14         # Real physical drop for Gutter Hook technique!
 SHOULDER_WIDTH = 0.95       # Narrow gravel/asphalt strip before guardrail
 GUARDRAIL_OFFSET = ROAD_HALF_WIDTH + GUTTER_WIDTH + 0.45  # Distance from centerline to rail
@@ -107,18 +107,17 @@ def generate_akina_spline():
 
         # ================================================================
         # THE FAMOUS 5 CONSECUTIVE HAIRPINS (五連髮夾彎)
-        # Alternating ±148° tight switchbacks with real inside drainage gutters!
-        # Heading enters at ~+72° (east-northeast), zigzags cleanly advancing +Y
+        # Authentic ~19-22m Touge hairpin apex radii (smoothly driftable at 55-75 km/h!)
         # ================================================================
-        ( 52.0, -146.0, -7.8, -1, "Hairpin 1 (Left)", True),
-        (115.0,    0.0, -6.8,  0, "Switchback 1-2", False),
-        ( 50.0,  146.0, -8.0,  1, "Hairpin 2 (Right)", True),
-        (110.0,    0.0, -7.0,  0, "Switchback 2-3", False),
-        ( 48.0, -146.0, -8.2, -1, "Hairpin 3 (Left)", True),
-        (110.0,    0.0, -7.0,  0, "Switchback 3-4", False),
-        ( 48.0,  146.0, -8.2,  1, "Hairpin 4 (Right)", True),
-        (105.0,    0.0, -6.8,  0, "Switchback 4-5", False),
-        ( 50.0, -142.0, -7.8, -1, "Hairpin 5 (Left)", True),
+        ( 76.0, -144.0, -6.8, -1, "Hairpin 1 (Left)", True),
+        (115.0,    0.0, -6.2,  0, "Switchback 1-2", False),
+        ( 74.0,  144.0, -7.0,  1, "Hairpin 2 (Right)", True),
+        (110.0,    0.0, -6.4,  0, "Switchback 2-3", False),
+        ( 72.0, -144.0, -7.0, -1, "Hairpin 3 (Left)", True),
+        (110.0,    0.0, -6.4,  0, "Switchback 3-4", False),
+        ( 72.0,  144.0, -7.0,  1, "Hairpin 4 (Right)", True),
+        (105.0,    0.0, -6.2,  0, "Switchback 4-5", False),
+        ( 74.0, -140.0, -6.8, -1, "Hairpin 5 (Left)", True),
 
         # Final High-Speed Technical S-Bends & Finish Dash
         ( 95.0,    0.0, -6.2,  0, "Lower Straight", False),
@@ -141,12 +140,11 @@ def generate_akina_spline():
         n_steps = max(2, int(round(seg_len / ds)))
         actual_ds = seg_len / n_steps
         turn_rad = math.radians(turn_deg)
-        # Smooth bell-shaped clothoid-like curvature profile whose integral equals turn_rad
-        # Weight function w(u) = sin(pi * u)^1.4 gives gentle clothoid entry/exit and firm apex!
+        # Broad smooth clothoid curve (sin^0.85) avoids overly sharp microscopic hairpin apexes
         weights = []
         for i in range(n_steps):
             u = (i + 0.5) / n_steps
-            w = math.sin(math.pi * u) ** 1.35 if abs(turn_rad) > 1e-6 else 0.0
+            w = math.sin(math.pi * u) ** 0.85 if abs(turn_rad) > 1e-6 else 0.0
             weights.append(w)
         w_sum = sum(weights) if sum(weights) > 1e-9 else 1.0
 

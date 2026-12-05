@@ -222,4 +222,55 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     expect(Math.abs((car.yawRate * 180) / Math.PI)).toBeLessThan(6.0);
     expect(Math.abs(car.driftAngleDeg)).toBeLessThan(3.0);
   });
+
+  it('drifts smoothly all the way through Hairpin 1 (Left) at 80 km/h without hitting the outer guardrail', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+    const hp1Start = track.points.find((p) => p.section === 'Hairpin 1 (Left)')!;
+    const startS = hp1Start.s - 10;
+    car.resetAtS(startS);
+
+    // Enter Hairpin 1 at 80 km/h (22.2 m/s) along track direction
+    const p0 = track.sampleAtS(startS);
+    car.vx = p0.fx * 22.2;
+    car.vz = p0.fz * 22.2;
+    car.gear = 2;
+    car.rpm = 6200;
+    for (const w of car.wheels) w.omega = 22.2 / AE86_SPEC.frontTire.radius;
+
+    let maxDrift = 0;
+    let hitOuterWall = false;
+    // Realistic lookahead driver (eyes 15m ahead down the hairpin like a human driver!)
+    for (let i = 0; i < 300; i++) {
+      const proj = car.trackProj;
+      const aim = track.sampleAtS(proj.s + 12);
+      // Aim toward the inside hairpin apex (-2.6m) like a real touge driver!
+      const apexOff = aim.isHairpin ? -2.6 : 0;
+      const dx = aim.centerX + aim.rx * apexOff - car.x;
+      const dz = aim.centerZ + aim.rz * apexOff - car.z;
+      const aimYaw = Math.atan2(-dx, -dz);
+      let yawErr = aimYaw - car.yaw;
+      while (yawErr > Math.PI) yawErr -= Math.PI * 2;
+      while (yawErr < -Math.PI) yawErr += Math.PI * 2;
+      let steer = Math.max(-1, Math.min(1, -yawErr * 1.8));
+      let hb = 0;
+      let thr = aim.isHairpin ? 0.72 : 0.95;
+      if (i < 16) {
+        steer = -1;
+        hb = 1;
+        thr = 0.25;
+      }
+      car.update(1 / 60, { throttle: thr, brake: 0, steer, handbrake: hb, clutch: 0 });
+      maxDrift = Math.max(maxDrift, Math.abs(car.driftAngleDeg));
+      if (car.guardrailImpact > 0.25 && car.trackProj.lateralOffset > 4.0) {
+        hitOuterWall = true;
+      }
+    }
+
+    // Must complete Hairpin 1 cleanly into Switchback 1-2 with a real smooth drift & no outer-wall crash!
+    expect(car.trackProj.s).toBeGreaterThan(hp1Start.s + 70);
+    expect(maxDrift).toBeGreaterThan(15);
+    expect(maxDrift).toBeLessThan(55);
+    expect(hitOuterWall).toBe(false);
+  });
 });
