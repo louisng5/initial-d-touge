@@ -130,4 +130,37 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     }
     expect(car.rpm).toBeGreaterThan(rpmBefore + 600);
   });
+
+  it('ramps keyboard steering gently and slowly self-centers when arrows are released', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+
+    // Brief 0.12s right arrow tap should be smooth & gentle (not twitchy full-lock)
+    for (let i = 0; i < 7; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    const afterTap = car.effectiveSteer;
+    expect(afterTap).toBeGreaterThan(0.05);
+    expect(afterTap).toBeLessThan(0.28);
+
+    // Hold right arrow to reach substantial steering lock
+    for (let i = 0; i < 25; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    const peakSteer = car.steerInputFiltered;
+    expect(peakSteer).toBeGreaterThan(0.6);
+
+    // Release arrow: after 0.20s it should still be smoothly returning (not instantly snapped to 0)
+    for (let i = 0; i < 12; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    expect(car.steerInputFiltered).toBeGreaterThan(0.25);
+    expect(car.steerInputFiltered).toBeLessThan(peakSteer);
+
+    // After ~1.0s total release, it settles cleanly back to middle (0)
+    for (let i = 0; i < 55; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    expect(Math.abs(car.steerInputFiltered)).toBeLessThan(0.05);
+  });
 });
