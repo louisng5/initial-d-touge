@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DriftCarPhysics } from '../physics/carPhysics';
+import { JoltDriftCar } from '../physics/joltVehicle';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
@@ -219,12 +219,12 @@ export class TougeSceneManager {
     return this.cameraMode;
   }
 
-  public snapCamera(car: DriftCarPhysics) {
+  public snapCamera(car: JoltDriftCar) {
     const fwdX = -Math.sin(car.yaw);
     const fwdZ = -Math.cos(car.yaw);
     this.camYawSmooth = car.yaw;
-    this.camPosSmooth.set(car.x - fwdX * 6.5, car.y + 2.4, car.z - fwdZ * 6.5);
-    this.camLookSmooth.set(car.x + fwdX * 8, car.y + 0.8, car.z + fwdZ * 8);
+    this.camPosSmooth.set(car.x - fwdX * 6.5, car.y + 2.85, car.z - fwdZ * 6.5);
+    this.camLookSmooth.set(car.x + fwdX * 8, car.y + 1.25, car.z + fwdZ * 8);
   }
 
   public getExhaustWorldPosition(): THREE.Vector3 | null {
@@ -233,29 +233,18 @@ export class TougeSceneManager {
     return this.exhaustWorldVec;
   }
 
-  public update(dt: number, car: DriftCarPhysics, brakeInput: number) {
-    // 1. Place carRoot on road surface with road slope + yaw
-    const groundY = car.y - car.spec.cgHeight;
-    this.carRoot.position.set(car.x, groundY, car.z);
-    // Apply world YXZ Euler: yaw first, then road pitch & road bank
-    this.carRoot.rotation.order = 'YXZ';
-    this.carRoot.rotation.set(car.roadPitch, car.yaw, car.roadRoll);
+  public update(dt: number, car: JoltDriftCar, brakeInput: number) {
+    // 1. Sync carRoot 1:1 with Jolt Physics 3D rigid body transform (AE86_Root origin = road contact!)
+    this.carRoot.position.set(car.x, car.y, car.z);
+    this.carRoot.quaternion.set(car.qx, car.qy, car.qz, car.qw);
 
-    // 2. Apply dynamic suspension dive/squat (pitch) & body roll ONLY to Chassis_Body!
+    // 2. Jolt's 3D quaternion already includes exact real-time suspension pitch, roll, slope & gutter tilt!
     if (this.chassisNode) {
-      this.chassisNode.rotation.order = 'YXZ';
-      this.chassisNode.rotation.set(car.pitch * 1.45, 0, -car.roll * 1.55);
-      // Slight vertical heave from average suspension compression
-      const avgComp =
-        (car.wheels[0].compression +
-          car.wheels[1].compression +
-          car.wheels[2].compression +
-          car.wheels[3].compression) *
-        0.25;
-      this.chassisNode.position.y = (0.072 - avgComp) * 0.6;
+      this.chassisNode.rotation.set(0, 0, 0);
+      this.chassisNode.position.set(0, 0, 0);
     }
 
-    // 3. Animate 4 articulated Watanabe wheels (steering, spinning, suspension compression & gutter drop!)
+    // 3. Animate 4 articulated Watanabe wheels straight from Jolt's suspension height, steer & spin!
     for (let i = 0; i < 4; i++) {
       const rig = this.wheels[i];
       const w = car.wheels[i];
@@ -264,9 +253,8 @@ export class TougeSceneManager {
       rig.steerPivot.rotation.y = -w.steerAngle;
       // Verified sign: +spinAngle (forward along -Z) = -X rotation in Three.js
       rig.spinNode.rotation.x = -w.spinAngle;
-      // Vertical wheel travel + visible drop when hooked into the Akina gutter!
-      const gutterVisualDrop = w.inGutter ? -0.11 : 0.0;
-      rig.steerPivot.position.y = rig.baseY + (w.compression - 0.072) * 0.65 + gutterVisualDrop;
+      // Exact Jolt 3D suspension wheel hub height in AE86_Root space (sits flush on road & drops into gutters!)
+      rig.steerPivot.position.y = car.wheelLocalY[i];
     }
 
     // 4. Pop-up Headlights animation (smooth open/close + Blind Attack!)
@@ -317,9 +305,9 @@ export class TougeSceneManager {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateCamera(dt: number, car: DriftCarPhysics) {
+  private updateCamera(dt: number, car: JoltDriftCar) {
     const speed = Math.hypot(car.vx, car.vz);
-    // Smooth responsive camera following drifter's agile driftTurnBoost yaw & velocity blend
+    // Smooth responsive camera following Jolt 3D vehicle yaw & velocity direction during drifts
     let targetYaw = car.yaw;
     if (speed > 4.0 && (this.cameraMode === 'chase' || this.cameraMode === 'close')) {
       const velYaw = Math.atan2(-car.vx, -car.vz);
@@ -350,7 +338,7 @@ export class TougeSceneManager {
 
     if (this.cameraMode === 'chase' || this.cameraMode === 'close') {
       const dist = this.cameraMode === 'chase' ? 6.1 : 4.4;
-      const height = this.cameraMode === 'chase' ? 2.15 : 1.55;
+      const height = this.cameraMode === 'chase' ? 2.60 : 2.00;
       const desiredPos = new THREE.Vector3(
         car.x - cFwdX * dist,
         car.y + height - car.roadPitch * 2.5,
@@ -358,7 +346,7 @@ export class TougeSceneManager {
       );
       const desiredLook = new THREE.Vector3(
         car.x + cFwdX * 9.0,
-        car.y + 0.65 + car.roadPitch * 4.0,
+        car.y + 1.10 + car.roadPitch * 4.0,
         car.z + cFwdZ * 9.0
       );
       this.camPosSmooth.lerp(desiredPos, Math.min(1, 14 * dt));
@@ -369,24 +357,24 @@ export class TougeSceneManager {
       // Classic Initial D Arcade Stage Hood Cam (see the pop-up headlights!)
       this.camera.position.set(
         car.x + carFwdX * 0.25,
-        car.y + 0.72,
+        car.y + 1.18,
         car.z + carFwdZ * 0.25
       );
       this.camera.lookAt(
         car.x + carFwdX * 24,
-        car.y + 0.55 + car.roadPitch * 18,
+        car.y + 1.00 + car.roadPitch * 18,
         car.z + carFwdZ * 24
       );
     } else {
       // Bumper Cam (intense low-to-tarmac touge speed!)
       this.camera.position.set(
         car.x + carFwdX * 1.95,
-        car.y + 0.12,
+        car.y + 0.58,
         car.z + carFwdZ * 1.95
       );
       this.camera.lookAt(
         car.x + carFwdX * 26,
-        car.y + 0.12 + car.roadPitch * 18,
+        car.y + 0.58 + car.roadPitch * 18,
         car.z + carFwdZ * 26
       );
     }

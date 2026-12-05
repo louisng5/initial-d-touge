@@ -4,7 +4,7 @@ import { FlightRecorder } from './game/flightRecorder';
 import { InputManager } from './game/input';
 import { TougeSceneManager } from './game/sceneManager';
 import { DriftVFX } from './game/vfx';
-import { DriftCarPhysics } from './physics/carPhysics';
+import { JoltDriftCar } from './physics/joltVehicle';
 import { TougeTrack } from './physics/track';
 import { EngineSpecId, TrackData } from './physics/types';
 import { TougeHUD } from './ui/hud';
@@ -27,16 +27,18 @@ async function bootstrap() {
   const trackData = (await trackResp.json()) as TrackData;
   const track = new TougeTrack(trackData);
 
-  // 2. Initialize 240Hz Physics Engine, Three.js Scene, Drift VFX, Audio & HUD
-  const car = new DriftCarPhysics(track);
+  // 2. Initialize Jolt Physics (C++/WASM) Vehicle Engine, Three.js Scene, Drift VFX, Audio & HUD
   const sceneMgr = new TougeSceneManager(viewport);
   const vfx = new DriftVFX(sceneMgr.scene);
   const sound = new TougeSoundEngine();
   const hud = new TougeHUD(trackData);
   const recorder = new FlightRecorder();
 
-  // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
-  await sceneMgr.loadBlenderAssets(trackData.lamps);
+  // Initialize Jolt Physics WASM + load Blender .glb models in parallel!
+  const [car] = await Promise.all([
+    JoltDriftCar.create(track),
+    sceneMgr.loadBlenderAssets(trackData.lamps),
+  ]);
   sceneMgr.snapCamera(car);
 
   let started = false;
@@ -75,14 +77,15 @@ async function bootstrap() {
 
   btnAssist.addEventListener('click', () => {
     car.assistMode = car.assistMode === 'sim' ? 'sat-assist' : 'sim';
-    btnAssist.textContent = car.assistMode === 'sim' ? 'PRO DRIFT SIM' : 'CASUAL DRIFTER';
-    btnAssist.classList.toggle('active', car.assistMode === 'sim');
+    btnAssist.textContent = car.assistMode === 'sim' ? 'JOLT RAW SIM' : 'JOLT + SAT';
+    btnAssist.classList.toggle('active', car.assistMode === 'sat-assist');
   });
 
   btnTrans.addEventListener('click', () => {
-    car.transmissionMode = car.transmissionMode === 'auto' ? 'manual' : 'auto';
-    btnTrans.textContent = car.transmissionMode === 'auto' ? 'AUTO' : 'MANUAL (E/Q)';
-    btnTrans.classList.toggle('active', car.transmissionMode === 'manual');
+    const nextMode = car.transmissionMode === 'auto' ? 'manual' : 'auto';
+    car.setTransmissionMode(nextMode);
+    btnTrans.textContent = nextMode === 'auto' ? 'AUTO' : 'MANUAL (E/Q)';
+    btnTrans.classList.toggle('active', nextMode === 'manual');
   });
 
   // Jump straight to the approach before the legendary 5 Consecutive Hairpins!
@@ -92,6 +95,7 @@ async function bootstrap() {
     car.resetAtS(targetS);
     vfx.clearSkidMarks();
     sceneMgr.snapCamera(car);
+    recorder.reset();
     started = true;
     startOverlay.classList.add('hidden');
     sound.unlock();

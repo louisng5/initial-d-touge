@@ -11,6 +11,7 @@
     "build:models": "sh blender_scripts/build_all.sh"
   },
   "dependencies": {
+    "jolt-physics": "^1.1.2",
     "three": "^0.172.0"
   },
   "devDependencies": {

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>頭文字D — Mt. Akina Downhill | 240Hz Drift Simulator</title>
+    <title>頭文字D — Mt. Akina Downhill | Jolt Physics 3D Drift Simulator</title>
   </head>
   <body>
     <div id="viewport"></div>
@@ -36,7 +36,7 @@
 
       <div class="quick-bar">
         <button id="btn-engine" class="pill" title="Switch 4A-GE Engine">4A-GE 16V (7.8k)</button>
-        <button id="btn-assist" class="pill active" title="Toggle Pro Drift Sim vs Casual Drifter">PRO DRIFT SIM</button>
+        <button id="btn-assist" class="pill active" title="Toggle Jolt + SAT Counter-steer vs Jolt Raw Sim">JOLT + SAT</button>
         <button id="btn-trans" class="pill" title="Toggle Auto / Manual Gearbox">AUTO</button>
         <button id="btn-hairpins" class="pill accent" title="Jump straight to the 5 Hairpins">五連髮夾彎</button>
         <button id="btn-eurobeat" class="pill" title="Toggle Eurobeat Synth Pulse">EUROBEAT OFF</button>
@@ -61,7 +61,7 @@
     <div id="left-dock">
       <div id="telemetry-panel" class="glass-card">
         <div class="card-header">
-          <span>240Hz PACEJKA TELEMETRY</span>
+          <span>JOLT 3D VEHICLE TELEMETRY</span>
           <span class="hint">[T]</span>
         </div>
         <canvas id="telemetry-canvas" width="224" height="218"></canvas>
@@ -121,14 +121,14 @@
         <div class="jp-kicker">頭文字D • INITIAL D TOUGE DRIFT SIMULATOR</div>
         <h1>MT. AKINA DOWNHILL</h1>
         <p class="subtitle">
-          Blender 3D AE86 Panda Trueno & 秋名山五連髮夾彎 × 240Hz 四輪 Pacejka 擬真甩尾物理引擎
+          Blender 3D AE86 Panda Trueno & 秋名山五連髮夾彎 × Jolt Physics (C++/WASM) 真實 3D 車輛物理引擎
         </p>
 
         <div class="physics-chips">
-          <span>Pacejka 複合滑移輪胎</span>
-          <span>動態重心轉移</span>
+          <span>Jolt Physics 3D 剛體懸吊</span>
+          <span>Kamm 複合滑移磨擦圓</span>
           <span>2-Way LSD + 彈離合</span>
-          <span>真實水溝蓋物理</span>
+          <span>真實 3D 凹陷水溝蓋碰撞</span>
           <span>紙杯水 G 力模擬</span>
         </div>
 
