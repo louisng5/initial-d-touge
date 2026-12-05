@@ -1,4 +1,4 @@
-import { JoltDriftCar } from '../physics/joltVehicle';
+import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { ControlInput } from '../physics/types';
 
 export interface TelemetryFrame {
@@ -60,7 +60,7 @@ export class FlightRecorder {
     fetch('/api/telemetry/clear', { method: 'POST' }).catch(() => {});
   }
 
-  public record(dt: number, input: ControlInput, car: JoltDriftCar) {
+  public record(dt: number, input: ControlInput, car: FastBoatDriftCar) {
     this.elapsed += dt;
     this.sampleAccum += dt;
     this.flushAccum += dt;

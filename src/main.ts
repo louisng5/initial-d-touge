@@ -4,7 +4,7 @@ import { FlightRecorder } from './game/flightRecorder';
 import { InputManager } from './game/input';
 import { TougeSceneManager } from './game/sceneManager';
 import { DriftVFX } from './game/vfx';
-import { JoltDriftCar } from './physics/joltVehicle';
+import { FastBoatDriftCar } from './physics/fastBoatPhysics';
 import { TougeTrack } from './physics/track';
 import { EngineSpecId, TrackData } from './physics/types';
 import { TougeHUD } from './ui/hud';
@@ -27,18 +27,16 @@ async function bootstrap() {
   const trackData = (await trackResp.json()) as TrackData;
   const track = new TougeTrack(trackData);
 
-  // 2. Initialize Jolt Physics (C++/WASM) Vehicle Engine, Three.js Scene, Drift VFX, Audio & HUD
+  // 2. Initialize Fast-Boat Momentum Drift Physics Engine, Three.js Scene, Drift VFX, Audio & HUD
+  const car = new FastBoatDriftCar(track);
   const sceneMgr = new TougeSceneManager(viewport);
   const vfx = new DriftVFX(sceneMgr.scene);
   const sound = new TougeSoundEngine();
   const hud = new TougeHUD(trackData);
   const recorder = new FlightRecorder();
 
-  // Initialize Jolt Physics WASM + load Blender .glb models in parallel!
-  const [car] = await Promise.all([
-    JoltDriftCar.create(track),
-    sceneMgr.loadBlenderAssets(trackData.lamps),
-  ]);
+  // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
+  await sceneMgr.loadBlenderAssets(trackData.lamps);
   sceneMgr.snapCamera(car);
 
   let started = false;
@@ -77,7 +75,7 @@ async function bootstrap() {
 
   btnAssist.addEventListener('click', () => {
     car.assistMode = car.assistMode === 'sim' ? 'sat-assist' : 'sim';
-    btnAssist.textContent = car.assistMode === 'sim' ? 'JOLT RAW SIM' : 'JOLT + SAT';
+    btnAssist.textContent = car.assistMode === 'sim' ? 'PRO BOAT' : 'FAST BOAT';
     btnAssist.classList.toggle('active', car.assistMode === 'sat-assist');
   });
 

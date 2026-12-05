@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { JoltDriftCar } from '../physics/joltVehicle';
+import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
@@ -219,7 +219,7 @@ export class TougeSceneManager {
     return this.cameraMode;
   }
 
-  public snapCamera(car: JoltDriftCar) {
+  public snapCamera(car: FastBoatDriftCar) {
     const fwdX = -Math.sin(car.yaw);
     const fwdZ = -Math.cos(car.yaw);
     this.camYawSmooth = car.yaw;
@@ -233,7 +233,7 @@ export class TougeSceneManager {
     return this.exhaustWorldVec;
   }
 
-  public update(dt: number, car: JoltDriftCar, brakeInput: number) {
+  public update(dt: number, car: FastBoatDriftCar, brakeInput: number) {
     // 1. Sync carRoot 1:1 with Jolt Physics 3D rigid body transform (AE86_Root origin = road contact!)
     this.carRoot.position.set(car.x, car.y, car.z);
     this.carRoot.quaternion.set(car.qx, car.qy, car.qz, car.qw);
@@ -305,7 +305,7 @@ export class TougeSceneManager {
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateCamera(dt: number, car: JoltDriftCar) {
+  private updateCamera(dt: number, car: FastBoatDriftCar) {
     const speed = Math.hypot(car.vx, car.vz);
     // Smooth responsive camera following Jolt 3D vehicle yaw & velocity direction during drifts
     let targetYaw = car.yaw;

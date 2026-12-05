@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { TougeTrack } from './track';
+import { FastBoatDriftCar } from './fastBoatPhysics';
+import { TrackData } from './types';
+
+function loadAkinaTrack(): TougeTrack {
+  const jsonPath = path.resolve(__dirname, '../../public/data/track_data.json');
+  const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as TrackData;
+  return new TougeTrack(raw);
+}
+
+describe('Fast-Boat Momentum Drift Physics Engine', () => {
+  it('locks dead-straight immediately when releasing A/D at 90 km/h (zero fishtailing or spin-out)', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(40);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    car.setWorldPose(p.centerX - p.rx * 2.5, p.elevationY, p.centerZ - p.rz * 2.5, yaw, p.fx * 25.0, p.fz * 25.0);
+
+    // Quick 0.18s right tap on full throttle
+    for (let i = 0; i < 11; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+    }
+    const rightTurnYaw = car.yaw - yaw;
+
+    // Release A/D while holding full throttle for 0.45s -> MUST stop rotating smoothly & track straight!
+    for (let i = 0; i < 27; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    const settledYawRateDeg = Math.abs((car.yawRate * 180) / Math.PI);
+
+    console.log('[BOAT STRAIGHT]', {
+      rightTurnDeg: +((rightTurnYaw * 180) / Math.PI).toFixed(1),
+      settledYawRateDeg: +settledYawRateDeg.toFixed(1),
+      endDriftDeg: +car.driftAngleDeg.toFixed(1),
+    });
+
+    expect(rightTurnYaw).toBeLessThan(-0.05);
+    expect(settledYawRateDeg).toBeLessThan(2.5);
+    expect(Math.abs(car.driftAngleDeg)).toBeLessThan(3.0);
+  });
+
+  it('glides sideways like a fast speedboat when turning/handbraking and carves cleanly into the turn on throttle', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(40);
+    const yaw = -Math.atan2(p.fx, -p.fz);
+    // Start on left edge at 65 km/h
+    car.setWorldPose(p.centerX - p.rx * 3.0, p.elevationY, p.centerZ - p.rz * 3.0, yaw, p.fx * 18.0, p.fz * 18.0);
+
+    let peakDrift = 0;
+    // Pitch nose right + brief Space handbrake (0.28s) -> boat stern swings smoothly out!
+    for (let i = 0; i < 17; i++) {
+      car.update(1 / 60, { throttle: 0.4, brake: 0, steer: 1, handbrake: 1, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+    // Get back on full throttle ("propeller thrust along the nose") to carve right!
+    for (let i = 0; i < 36; i++) {
+      car.update(1 / 60, { throttle: 1.0, brake: 0, steer: 0.45, handbrake: 0, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    console.log('[BOAT GLIDE]', {
+      peakDriftDeg: +peakDrift.toFixed(1),
+      endDriftDeg: +car.driftAngleDeg.toFixed(1),
+      vx: +car.vx.toFixed(2),
+      yawDeg: +((car.yaw * 180) / Math.PI).toFixed(1),
+      speedKmh: +(Math.hypot(car.vx, car.vz) * 3.6).toFixed(1),
+    });
+
+    expect(peakDrift).toBeGreaterThan(15);
+    expect(peakDrift).toBeLessThan(55);
+    // Propeller thrust carves velocity vector strongly RIGHT (+X)
+    expect(car.vx).toBeGreaterThan(4.5);
+  });
+
+  it('requires slowing down before Hairpin 1: washes wide at 105 km/h without braking, glides cleanly after braking to ~52 km/h', () => {
+    const track = loadAkinaTrack();
+    const hp1 = track.points.find((p) => p.section === 'Hairpin 1 (Left)')!;
+
+    // 1) Too fast (105 km/h) into Hairpin 1 without braking -> momentum carries boat wide into outer guardrail!
+    const fastBoat = new FastBoatDriftCar(track);
+    const pFast = track.sampleAtS(hp1.s - 10);
+    const yawFast = -Math.atan2(pFast.fx, -pFast.fz);
+    fastBoat.setWorldPose(pFast.centerX, pFast.elevationY, pFast.centerZ, yawFast, pFast.fx * 29.2, pFast.fz * 29.2);
+
+    let maxFastLat = 0;
+    for (let i = 0; i < 150; i++) {
+      fastBoat.update(1 / 60, { throttle: 0.8, brake: 0, steer: -1, handbrake: 0, clutch: 0 });
+      maxFastLat = Math.max(maxFastLat, fastBoat.trackProj.lateralOffset);
+    }
+
+    // 2) Brake from 85 km/h down to ~50 km/h before Hairpin 1, pitch bow in, and glide cleanly around!
+    const car = new FastBoatDriftCar(track);
+    const pSlow = track.sampleAtS(hp1.s - 28);
+    const yawSlow = -Math.atan2(pSlow.fx, -pSlow.fz);
+    car.setWorldPose(pSlow.centerX, pSlow.elevationY, pSlow.centerZ, yawSlow, pSlow.fx * 23.5, pSlow.fz * 23.5);
+
+    let maxSlowLat = 0;
+    let peakSlowDrift = 0;
+    for (let i = 0; i < 420; i++) {
+      const proj = car.trackProj;
+      const aim = track.sampleAtS(proj.s + 11);
+      const apexOff = aim.isHairpin ? -3.0 : 0;
+      const dx = aim.centerX + aim.rx * apexOff - car.x;
+      const dz = aim.centerZ + aim.rz * apexOff - car.z;
+      const aimYaw = Math.atan2(-dx, -dz);
+      const velYaw = Math.atan2(-car.vx, -car.vz);
+      const wrap = (a: number) => {
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        return a;
+      };
+      // Lead the boat's nose slightly into the hairpin to compensate for sideways glide!
+      const blendYaw = car.yaw + wrap(velYaw - car.yaw) * 0.45;
+      const yawErr = wrap(aimYaw - blendYaw);
+      const steer = Math.max(-1, Math.min(1, -yawErr * 2.2));
+      const speedKmh = Math.hypot(car.vx, car.vz) * 3.6;
+      let brk = 0;
+      let thr = aim.isHairpin ? (speedKmh > 52 ? 0.25 : 0.72) : 0.9;
+      let hb = 0;
+      if (proj.s < hp1.s + 4 && speedKmh > 48) {
+        brk = 0.95;
+        thr = 0;
+      } else if (proj.s > hp1.s && proj.s < hp1.s + 7 && Math.abs(car.driftAngleDeg) < 16) {
+        hb = 0.7;
+        thr = 0.35;
+      }
+      car.update(1 / 60, { throttle: thr, brake: brk, steer, handbrake: hb, clutch: 0 });
+      maxSlowLat = Math.max(maxSlowLat, car.trackProj.lateralOffset);
+      peakSlowDrift = Math.max(peakSlowDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    console.log('[BOAT HP1]', {
+      maxFastLat: +maxFastLat.toFixed(2),
+      slowEndS: +car.trackProj.s.toFixed(1),
+      targetS: +(hp1.s + 60).toFixed(1),
+      maxSlowLat: +maxSlowLat.toFixed(2),
+      peakSlowDrift: +peakSlowDrift.toFixed(1),
+    });
+
+    expect(maxFastLat).toBeGreaterThan(4.6);
+    expect(car.trackProj.s).toBeGreaterThan(hp1.s + 60);
+    expect(maxSlowLat).toBeLessThan(4.8);
+    expect(peakSlowDrift).toBeGreaterThan(15);
+  });
+
+  it('rolls glass-smooth across Hairpin 3 with zero suspension bouncing and hooks physical Akina gutter', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const hpPt = track.points.find((p) => p.isHairpin && p.gutter === -1)!;
+    const yaw = -Math.atan2(hpPt.fx, -hpPt.fz);
+    const latOffset = -(track.data.roadHalfWidth + 0.22) + 0.68;
+    car.setWorldPose(hpPt.x + hpPt.rx * latOffset, hpPt.y, hpPt.z + hpPt.rz * latOffset, yaw, hpPt.fx * 14, hpPt.fz * 14);
+
+    let maxFzJump = 0;
+    let prevFz = car.wheels[0].loadFz;
+    let hookedAny = false;
+    let maxGutterDrop = 0;
+    for (let i = 0; i < 20; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: -0.35, handbrake: 0, clutch: 0 });
+      if (car.isGutterHooked) hookedAny = true;
+      maxGutterDrop = Math.max(maxGutterDrop, car.wheelLocalY[1] - car.wheelLocalY[0]);
+      if (i > 4) maxFzJump = Math.max(maxFzJump, Math.abs(car.wheels[0].loadFz - prevFz));
+      prevFz = car.wheels[0].loadFz;
+    }
+
+    console.log('[BOAT GUTTER & SMOOTH]', {
+      hookedAny,
+      maxFzJump: Math.round(maxFzJump),
+      maxGutterDrop: +maxGutterDrop.toFixed(3),
+    });
+
+    expect(hookedAny).toBe(true);
+    expect(maxGutterDrop).toBeGreaterThan(0.05);
+    expect(maxFzJump).toBeLessThan(120);
+  });
+});
