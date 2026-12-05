@@ -1,0 +1,133 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { computeCombinedTireForces } from './pacejka';
+import { TougeTrack } from './track';
+import { DriftCarPhysics } from './carPhysics';
+import { AE86_SPEC, TrackData } from './types';
+
+function loadAkinaTrack(): TougeTrack {
+  const jsonPath = path.resolve(__dirname, '../../public/data/track_data.json');
+  const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as TrackData;
+  return new TougeTrack(raw);
+}
+
+describe('Pacejka Magic Formula Combined-Slip Tire Model', () => {
+  it('peaks around 8-12 degrees slip angle and drops progressively for controllable drifting', () => {
+    const fz = 2400;
+    const f5 = Math.abs(computeCombinedTireForces(fz, 0, (5 * Math.PI) / 180, 1.0, 80, AE86_SPEC.rearTire).fy);
+    const f10 = Math.abs(computeCombinedTireForces(fz, 0, (10 * Math.PI) / 180, 1.0, 80, AE86_SPEC.rearTire).fy);
+    const f35 = Math.abs(computeCombinedTireForces(fz, 0, (35 * Math.PI) / 180, 1.0, 80, AE86_SPEC.rearTire).fy);
+
+    expect(f10).toBeGreaterThan(f5);
+    expect(f10).toBeGreaterThan(fz * 0.9);
+    // Past peak, lateral force drops gradually (progressive breakaway, not cliff)
+    expect(f35).toBeLessThan(f10);
+    expect(f35).toBeGreaterThan(f10 * 0.55);
+  });
+
+  it('enforces Kamm friction circle: heavy braking or wheelspin reduces available lateral grip', () => {
+    const fz = 2400;
+    const alpha = (9 * Math.PI) / 180;
+    const pureLat = computeCombinedTireForces(fz, 0.0, alpha, 1.0, 80, AE86_SPEC.rearTire);
+    const underBrake = computeCombinedTireForces(fz, -0.45, alpha, 1.0, 80, AE86_SPEC.rearTire);
+    const underSpin = computeCombinedTireForces(fz, 0.55, alpha, 1.0, 80, AE86_SPEC.rearTire);
+
+    expect(Math.abs(underBrake.fy)).toBeLessThan(Math.abs(pureLat.fy) * 0.7);
+    expect(underBrake.fx).toBeLessThan(-1000);
+    expect(Math.abs(underSpin.fy)).toBeLessThan(Math.abs(pureLat.fy) * 0.7);
+    expect(underSpin.fx).toBeGreaterThan(1000);
+  });
+});
+
+describe('240Hz AE86 Touge Drifting Physics Engine', () => {
+  it('accelerates cleanly downhill and transfers weight to front axle under braking', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+
+    // Accelerate for 4.5 seconds downhill (realistic 155hp AE86 accelerates ~0-85+ km/h in 4.5s)
+    for (let i = 0; i < 270; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    const accelTel = car.getTelemetry();
+    expect(accelTel.speedKmh).toBeGreaterThan(75);
+    expect(Number.isFinite(car.x) && Number.isFinite(car.y) && Number.isFinite(car.z)).toBe(true);
+
+    // Hard brake -> longitudinal weight transfer loads front wheels > rear wheels
+    for (let i = 0; i < 20; i++) {
+      car.update(1 / 60, { throttle: 0, brake: 1, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    const frontLoad = car.wheels[0].loadFz + car.wheels[1].loadFz;
+    const rearLoad = car.wheels[2].loadFz + car.wheels[3].loadFz;
+    expect(frontLoad).toBeGreaterThan(rearLoad * 1.25);
+    expect(car.pitch).toBeLessThan(0); // Nose dives under braking!
+  });
+
+  it('initiates a real high-angle drift with steer + handbrake + throttle and stays numerically stable', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+
+    // Get up to corner entry speed
+    for (let i = 0; i < 150; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    // Initiate left drift with steer + brief handbrake
+    for (let i = 0; i < 22; i++) {
+      car.update(1 / 60, { throttle: 0.4, brake: 0, steer: -0.9, handbrake: 1, clutch: 0 });
+    }
+    // Hold drift with throttle and counter-steer
+    let peakDrift = 0;
+    for (let i = 0; i < 90; i++) {
+      car.update(1 / 60, { throttle: 0.85, brake: 0, steer: 0.25, handbrake: 0, clutch: 0 });
+      peakDrift = Math.max(peakDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    expect(peakDrift).toBeGreaterThan(15);
+    expect(Number.isFinite(car.x)).toBe(true);
+    expect(Number.isFinite(car.yawRate)).toBe(true);
+    expect(Number.isFinite(car.rpm)).toBe(true);
+  });
+
+  it('engages physical Gutter Hook lateral force when inside wheels drop into a Hairpin drainage gutter', () => {
+    const track = loadAkinaTrack();
+    // Find a left hairpin point with active left gutter (-1)
+    const hairpinPt = track.points.find((p) => p.isHairpin && p.gutter === -1);
+    expect(hairpinPt).toBeDefined();
+
+    const car = new DriftCarPhysics(track);
+    car.resetAtS(hairpinPt!.s);
+
+    // Position left wheels directly into the left recessed drainage gutter (-4.9m lateral)
+    const latOffset = -(track.data.roadHalfWidth + 0.22) + AE86_SPEC.halfTrack;
+    car.x = hairpinPt!.x + hairpinPt!.rx * latOffset;
+    car.z = hairpinPt!.z + hairpinPt!.rz * latOffset;
+    // Give the car realistic hairpin cornering speed (~55 km/h)
+    const speed = 15.5;
+    car.vx = hairpinPt!.fx * speed;
+    car.vz = hairpinPt!.fz * speed;
+
+    car.update(1 / 60, { throttle: 0.7, brake: 0, steer: -0.7, handbrake: 0, clutch: 0 });
+
+    const leftWheelsInGutter = car.wheels[0].inGutter || car.wheels[2].inGutter;
+    const totalGutterForce = car.wheels.reduce((acc, w) => acc + w.gutterForce, 0);
+
+    expect(leftWheelsInGutter).toBe(true);
+    expect(totalGutterForce).toBeGreaterThan(500);
+    expect(car.isGutterHooked).toBe(true);
+  });
+
+  it('supports Clutch Kick RPM spike', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+    // Cruise in 2nd gear at moderate speed
+    for (let i = 0; i < 100; i++) {
+      car.update(1 / 60, { throttle: 0.7, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    const rpmBefore = car.rpm;
+    // Press clutch + floor throttle -> RPM should spike rapidly!
+    for (let i = 0; i < 15; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 1 });
+    }
+    expect(car.rpm).toBeGreaterThan(rpmBefore + 600);
+  });
+});

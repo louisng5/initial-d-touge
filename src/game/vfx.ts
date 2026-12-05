@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import { WheelState } from '../physics/types';
+
+interface SmokeParticle {
+  alive: boolean;
+  age: number;
+  maxAge: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  opacity: number;
+}
+
+/**
+ * Drift VFX system:
+ * - Volumetric pooled tire smoke clouds scaled by real Pacejka slip & tire heat
+ * - Persistent dark rubber skid marks laid cleanly onto the Akina tarmac
+ * - High-RPM exhaust backfire flame flash
+ */
+export class DriftVFX {
+  private scene: THREE.Scene;
+
+  // Smoke particle pool using InstancedMesh billboards / spheres for silky 60fps
+  private readonly maxSmoke = 280;
+  private smokePool: SmokeParticle[] = [];
+  private smokeMesh: THREE.InstancedMesh;
+  private smokeCursor = 0;
+  private smokeSpawnAccum = 0;
+  private dummy = new THREE.Object3D();
+
+  // Persistent skid mark quads ring buffer
+  private readonly maxSkidQuads = 1600;
+  private skidPositions: Float32Array;
+  private skidGeometry: THREE.BufferGeometry;
+  private skidQuadCursor = 0;
+  private prevWheelPos: (THREE.Vector3 | null)[] = [null, null, null, null];
+
+  // Exhaust backfire flame
+  private flameMesh: THREE.Mesh;
+
+  constructor(scene: THREE.Scene) {
+    this.scene = scene;
+
+    // 1. Sleek, light translucent tire smoke wisps (never obscuring the Panda Trueno!)
+    const smokeGeo = new THREE.IcosahedronGeometry(0.18, 1);
+    const smokeMat = new THREE.MeshLambertMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    });
+    this.smokeMesh = new THREE.InstancedMesh(smokeGeo, smokeMat, this.maxSmoke);
+    this.smokeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.smokeMesh.frustumCulled = false;
+
+    for (let i = 0; i < this.maxSmoke; i++) {
+      this.smokePool.push({
+        alive: false,
+        age: 0,
+        maxAge: 1,
+        x: 0,
+        y: -999,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        size: 0.001,
+        opacity: 0,
+      });
+      this.dummy.position.set(0, -999, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.scene.add(this.smokeMesh);
+
+    // 2. Persistent Asphalt Skid Marks (2 triangles = 6 vertices per quad)
+    this.skidPositions = new Float32Array(this.maxSkidQuads * 6 * 3);
+    this.skidGeometry = new THREE.BufferGeometry();
+    this.skidGeometry.setAttribute('position', new THREE.BufferAttribute(this.skidPositions, 3));
+    const skidMat = new THREE.MeshBasicMaterial({
+      color: 0x0b0b0d,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      side: THREE.DoubleSide,
+    });
+    const skidMesh = new THREE.Mesh(this.skidGeometry, skidMat);
+    skidMesh.frustumCulled = false;
+    this.scene.add(skidMesh);
+
+    // 3. Exhaust Backfire Flame Cone
+    const flameGeo = new THREE.ConeGeometry(0.085, 0.52, 8);
+    flameGeo.rotateX(Math.PI * 0.5);
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xff8822,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.flameMesh = new THREE.Mesh(flameGeo, flameMat);
+    this.flameMesh.visible = false;
+    this.scene.add(this.flameMesh);
+  }
+
+  public clearSkidMarks() {
+    this.skidPositions.fill(0);
+    this.skidGeometry.attributes.position.needsUpdate = true;
+    this.prevWheelPos = [null, null, null, null];
+    for (const p of this.smokePool) {
+      p.alive = false;
+    }
+  }
+
+  public update(
+    dt: number,
+    wheels: WheelState[],
+    carYaw: number,
+    backfirePulse: number,
+    exhaustWorldPos: THREE.Vector3 | null
+  ) {
+    // 1. Spawn tire smoke & rubber skid marks for each skidding tire
+    this.smokeSpawnAccum += dt;
+    const spawnSmokeNow = this.smokeSpawnAccum >= 0.022;
+    if (spawnSmokeNow) this.smokeSpawnAccum = 0;
+
+    const rightX = Math.cos(carYaw);
+    const rightZ = -Math.sin(carYaw);
+
+    for (let i = 0; i < 4; i++) {
+      const w = wheels[i];
+      const contactY = w.worldY - 0.275;
+
+      // Skid marks on tarmac
+      if (w.skidIntensity > 0.14 && w.loadFz > 200) {
+        const cur = new THREE.Vector3(w.worldX, contactY + 0.03, w.worldZ);
+        const prev = this.prevWheelPos[i];
+        if (prev && prev.distanceTo(cur) > 0.14 && prev.distanceTo(cur) < 3.0) {
+          this.addSkidQuad(prev, cur, rightX, rightZ, 0.105);
+          this.prevWheelPos[i] = cur;
+        } else if (!prev) {
+          this.prevWheelPos[i] = cur;
+        }
+      } else {
+        this.prevWheelPos[i] = null;
+      }
+
+      // Smoke puffs (only when genuinely drifting/spinning tires, crisp touge wisps)
+      if (spawnSmokeNow && w.skidIntensity > 0.24 && w.loadFz > 300) {
+        const p = this.smokePool[this.smokeCursor];
+        this.smokeCursor = (this.smokeCursor + 1) % this.maxSmoke;
+        const intensity = Math.min(1, w.skidIntensity * (0.65 + (w.tireTemp - 50) / 120));
+        p.alive = true;
+        p.age = 0;
+        p.maxAge = 0.55 + intensity * 0.65;
+        p.x = w.worldX + (Math.random() - 0.5) * 0.14;
+        p.y = contactY + 0.08;
+        p.z = w.worldZ + (Math.random() - 0.5) * 0.14;
+        p.vx = (Math.random() - 0.5) * 0.85;
+        p.vy = 0.45 + Math.random() * 0.6;
+        p.vz = (Math.random() - 0.5) * 0.85;
+        p.size = 0.26 + intensity * 0.34;
+        p.opacity = intensity;
+      }
+    }
+
+    // Advance active smoke puffs
+    for (let i = 0; i < this.maxSmoke; i++) {
+      const p = this.smokePool[i];
+      if (!p.alive) {
+        this.dummy.position.set(0, -999, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
+      p.age += dt;
+      if (p.age >= p.maxAge) {
+        p.alive = false;
+        this.dummy.position.set(0, -999, 0);
+        this.dummy.scale.setScalar(0.001);
+        this.dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+        continue;
+      }
+      const life = p.age / p.maxAge;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vy *= 0.96;
+
+      // Expand early, shrink cleanly at end
+      const scale = p.size * (0.55 + life * 1.75) * (1.0 - Math.max(0, (life - 0.65) / 0.35) * 0.85);
+      this.dummy.position.set(p.x, p.y, p.z);
+      this.dummy.rotation.set(life * 1.5, life * 2.1, 0);
+      this.dummy.scale.setScalar(Math.max(0.01, scale));
+      this.dummy.updateMatrix();
+      this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.smokeMesh.instanceMatrix.needsUpdate = true;
+
+    // 2. Exhaust backfire flame
+    if (backfirePulse > 0.15 && exhaustWorldPos) {
+      this.flameMesh.visible = true;
+      this.flameMesh.position.copy(exhaustWorldPos);
+      this.flameMesh.rotation.set(0, carYaw, 0);
+      const s = 0.6 + backfirePulse * 0.9;
+      this.flameMesh.scale.set(s, s, s * (0.9 + Math.random() * 0.5));
+    } else {
+      this.flameMesh.visible = false;
+    }
+  }
+
+  private addSkidQuad(
+    a: THREE.Vector3,
+    b: THREE.Vector3,
+    rx: number,
+    rz: number,
+    halfW: number
+  ) {
+    const idx = this.skidQuadCursor * 18;
+    this.skidQuadCursor = (this.skidQuadCursor + 1) % this.maxSkidQuads;
+
+    const axL = a.x - rx * halfW;
+    const azL = a.z - rz * halfW;
+    const axR = a.x + rx * halfW;
+    const azR = a.z + rz * halfW;
+
+    const bxL = b.x - rx * halfW;
+    const bzL = b.z - rz * halfW;
+    const bxR = b.x + rx * halfW;
+    const bzR = b.z + rz * halfW;
+
+    const pos = this.skidPositions;
+    // Triangle 1: aL, aR, bR
+    pos[idx + 0] = axL; pos[idx + 1] = a.y; pos[idx + 2] = azL;
+    pos[idx + 3] = axR; pos[idx + 4] = a.y; pos[idx + 5] = azR;
+    pos[idx + 6] = bxR; pos[idx + 7] = b.y; pos[idx + 8] = bzR;
+    // Triangle 2: aL, bR, bL
+    pos[idx + 9] = axL; pos[idx + 10] = a.y; pos[idx + 11] = azL;
+    pos[idx + 12] = bxR; pos[idx + 13] = b.y; pos[idx + 14] = bzR;
+    pos[idx + 15] = bxL; pos[idx + 16] = b.y; pos[idx + 17] = bzL;
+
+    this.skidGeometry.attributes.position.needsUpdate = true;
+  }
+}

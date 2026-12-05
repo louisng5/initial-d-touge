@@ -1,0 +1,157 @@
+"""
+Pre-generate crisp Initial D textures (Fujiwara Tofu Shop door decal, Gunma 55 license plate,
+and seamless asphalt road surface with Japanese touge lane markings) using Pillow.
+"""
+
+import os
+import random
+from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+TEX_DIR = os.path.join(ROOT_DIR, "blend_sources", "textures")
+os.makedirs(TEX_DIR, exist_ok=True)
+
+
+def find_jp_font():
+    candidates = [
+        "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc",
+        "/System/Library/Fonts/ヒラギノ角ゴシック W8.ttc",
+        "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "/System/Library/Fonts/Supplemental/Songti.ttc",
+        "/Library/Fonts/Arial Unicode.ttf",
+    ]
+    for p in candidates:
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def make_tofu_decal(font_path):
+    out = os.path.join(TEX_DIR, "fujiwara_tofu_decal.png")
+    w, h = 1024, 256
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    if font_path:
+        f_main = ImageFont.truetype(font_path, 100)
+        f_sub = ImageFont.truetype(font_path, 56)
+        draw.text((28, 66), "藤原とうふ店", fill=(16, 16, 20, 248), font=f_main)
+        draw.text((668, 94), "(自家用)", fill=(16, 16, 20, 240), font=f_sub)
+    else:
+        draw.text((60, 100), "FUJIWARA TOFU SHOP", fill=(16, 16, 20, 248))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+def make_gunma_plate(font_path):
+    out = os.path.join(TEX_DIR, "gunma_plate.png")
+    w, h = 512, 256
+    img = Image.new("RGBA", (w, h), (242, 244, 236, 255))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([6, 6, w - 7, h - 7], outline=(28, 68, 42, 255), width=6)
+    # Two plate bolt circles
+    draw.ellipse([102, 24, 120, 42], fill=(160, 165, 160, 255))
+    draw.ellipse([392, 24, 410, 42], fill=(160, 165, 160, 255))
+    if font_path:
+        f_top = ImageFont.truetype(font_path, 56)
+        f_kana = ImageFont.truetype(font_path, 66)
+        f_num = ImageFont.truetype(font_path, 108)
+        draw.text((146, 20), "群馬 55", fill=(18, 74, 36, 255), font=f_top)
+        draw.text((28, 126), "お", fill=(18, 74, 36, 255), font=f_kana)
+        draw.text((112, 102), "13-954", fill=(18, 74, 36, 255), font=f_num)
+    else:
+        draw.text((110, 110), "GUNMA 55 13-954", fill=(18, 74, 36, 255))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+def make_road_asphalt():
+    """
+    Seamless Japanese Touge asphalt texture (U = across road 0..1, V = along road).
+    Includes dark weathered tarmac grain, tire groove wear, white side edge lines,
+    and iconic Japanese orange-yellow center line!
+    """
+    out = os.path.join(TEX_DIR, "touge_asphalt.png")
+    w, h = 1024, 1024
+    rng = random.Random(86)
+    img = Image.new("RGB", (w, h), (38, 40, 44))
+    px = img.load()
+
+    # Procedural fine tarmac noise + subtle wheel-track polish
+    for y in range(h):
+        for x in range(w):
+            u = x / w
+            # Wheel tracks around u=0.25..0.38 and u=0.62..0.75 are slightly darker/smoother
+            track_darken = 0
+            for tc in (0.28, 0.72):
+                d = abs(u - tc)
+                if d < 0.14:
+                    track_darken -= int(7 * (1.0 - d / 0.14))
+            n = rng.randint(-9, 9)
+            base = 42 + track_darken + n
+            px[x, y] = (
+                max(14, min(90, base)),
+                max(14, min(92, base + 1)),
+                max(16, min(96, base + 3)),
+            )
+
+    draw = ImageDraw.Draw(img)
+
+    # Subtle cracks / tar seams
+    for _ in range(14):
+        sx = rng.randint(80, w - 80)
+        sy = rng.randint(0, h - 1)
+        pts = [(sx, sy)]
+        for _ in range(8):
+            sx += rng.randint(-14, 14)
+            sy += rng.randint(15, 45)
+            pts.append((sx, sy % h))
+        draw.line(pts, fill=(22, 23, 26), width=2)
+
+    # White solid edge lines (Japanese touge shoulder markers)
+    edge_l = int(w * 0.055)
+    edge_r = int(w * 0.945)
+    draw.rectangle([edge_l - 8, 0, edge_l + 8, h], fill=(208, 210, 205))
+    draw.rectangle([edge_r - 8, 0, edge_r + 8, h], fill=(208, 210, 205))
+
+    # Iconic Japanese Touge solid orange-yellow center no-passing line
+    cx = w // 2
+    draw.rectangle([cx - 10, 0, cx + 10, h], fill=(218, 152, 28))
+
+    # Slight weathering speckle over paint
+    for _ in range(1800):
+        rx = rng.choice([rng.randint(cx - 12, cx + 12), rng.randint(edge_l - 10, edge_l + 10), rng.randint(edge_r - 10, edge_r + 10)])
+        ry = rng.randint(0, h - 1)
+        draw.point((rx, ry), fill=(46, 48, 52))
+
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.5))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+def make_banner_texture(font_path):
+    out = os.path.join(TEX_DIR, "akina_banner.png")
+    w, h = 1024, 256
+    img = Image.new("RGBA", (w, h), (16, 20, 28, 255))
+    draw = ImageDraw.Draw(img)
+    # Red/White racing accent bars
+    draw.rectangle([0, 0, w, 18], fill=(210, 28, 36, 255))
+    draw.rectangle([0, h - 18, w, h], fill=(210, 28, 36, 255))
+    if font_path:
+        f_jp = ImageFont.truetype(font_path, 92)
+        f_en = ImageFont.truetype(font_path, 42)
+        draw.text((58, 42), "秋名山 下坡", fill=(248, 248, 245, 255), font=f_jp)
+        draw.text((58, 156), "MT. AKINA DOWNHILL  •  TOUGE STAGE", fill=(245, 196, 48, 255), font=f_en)
+    else:
+        draw.text((60, 90), "MT. AKINA DOWNHILL STAGE", fill=(248, 248, 245, 255))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+if __name__ == "__main__":
+    fp = find_jp_font()
+    print(f"[Tex] Using font: {fp}")
+    make_tofu_decal(fp)
+    make_gunma_plate(fp)
+    make_road_asphalt()
+    make_banner_texture(fp)
