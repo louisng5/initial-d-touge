@@ -151,17 +151,45 @@ describe('240Hz AE86 Touge Drifting Physics Engine', () => {
     const peakSteer = car.steerInputFiltered;
     expect(peakSteer).toBeGreaterThan(0.6);
 
-    // Release arrow: after 0.20s it should still be smoothly returning (not instantly snapped to 0)
-    for (let i = 0; i < 12; i++) {
+    // Release arrow: after 0.10s it should still be smoothly returning (not instantly snapped to 0)
+    for (let i = 0; i < 6; i++) {
       car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
     }
-    expect(car.steerInputFiltered).toBeGreaterThan(0.25);
+    expect(car.steerInputFiltered).toBeGreaterThan(0.15);
     expect(car.steerInputFiltered).toBeLessThan(peakSteer);
 
-    // After ~1.0s total release, it settles cleanly back to middle (0)
-    for (let i = 0; i < 55; i++) {
+    // After ~0.45s total release, it settles cleanly back to middle (0) and goes straight!
+    for (let i = 0; i < 24; i++) {
       car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
     }
     expect(Math.abs(car.steerInputFiltered)).toBeLessThan(0.05);
+    expect(Math.abs(car.yawRate)).toBeLessThan(0.25);
+  });
+
+  it('curves car velocity vector strongly into the turn direction when drifting right (no plowing straight)', () => {
+    const track = loadAkinaTrack();
+    const car = new DriftCarPhysics(track);
+
+    // Start at the left side of the road so we have full road width (~9m) to carve right cleanly
+    car.x = -3.2;
+    car.vx = 0;
+    car.vz = -18.0; // 65 km/h entry speed
+    for (const w of car.wheels) w.omega = 18.0 / AE86_SPEC.frontTire.radius;
+
+    // Initiate right drift (steer right + brief handbrake) then power through the right turn
+    for (let i = 0; i < 16; i++) {
+      car.update(1 / 60, { throttle: 0.5, brake: 0, steer: 1, handbrake: 1, clutch: 0 });
+    }
+    let peakRightDrift = 0;
+    for (let i = 0; i < 36; i++) {
+      car.update(1 / 60, { throttle: 0.9, brake: 0, steer: 0.5, handbrake: 0, clutch: 0 });
+      peakRightDrift = Math.max(peakRightDrift, Math.abs(car.driftAngleDeg));
+    }
+
+    // Both the nose (yaw < -0.45 rad) AND actual movement direction (vx > 5.0 m/s) carve cleanly RIGHT!
+    expect(peakRightDrift).toBeGreaterThan(12);
+    expect(car.yaw).toBeLessThan(-0.45);
+    expect(car.vx).toBeGreaterThan(5.0);
+    expect(car.x - -3.2).toBeGreaterThan(2.0);
   });
 });

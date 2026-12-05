@@ -350,32 +350,30 @@ export class DriftCarPhysics {
 
     // =========================================================================
     // 1. STEERING + SELF-ALIGNING TORQUE (SAT) DRIFT ASSIST
-    // Progressive virtual steering rack: gentle & surgical on short arrow taps,
-    // smooth full lock when held, and calm self-centering back to middle on release!
+    // Smooth progressive turn-in + clean, prompt self-centering back to straight (0)
+    // when arrows are released so the car tracks dead-straight effortlessly!
     // =========================================================================
     if (Math.abs(rawSteer) > 0.05) {
       const turningOpposite = rawSteer * this.steerInputFiltered < -0.02;
-      // Smooth linear rack speed (units/sec): gentle turn-in, slightly crisper when counter-steering
-      const turnSpeed = turningOpposite ? 2.85 : 1.85;
+      // Smooth turn-in rate; balanced opposite transition (never snapping violently!)
+      const turnSpeed = turningOpposite ? 3.2 : 2.1;
       const diff = rawSteer - this.steerInputFiltered;
       const maxStep = turnSpeed * dt;
       this.steerInputFiltered += Math.max(-maxStep, Math.min(maxStep, diff));
     } else {
-      // Slowly and smoothly glide steering wheel back toward center (0) when no arrow is pressed
-      const returnSpeed = 1.45;
+      // Smoothly self-center steering wheel back to dead-middle (~0.30s from full lock)
+      const returnSpeed = 3.4;
       const maxStep = returnSpeed * dt;
       if (Math.abs(this.steerInputFiltered) <= maxStep) {
         this.steerInputFiltered = 0;
       } else {
-        // Gentle viscous damping near center so it eases back smoothly without snapping
-        const dampFactor = 0.45 + 0.55 * Math.min(1, Math.abs(this.steerInputFiltered) / 0.35);
-        this.steerInputFiltered -= Math.sign(this.steerInputFiltered) * maxStep * dampFactor;
+        this.steerInputFiltered -= Math.sign(this.steerInputFiltered) * maxStep;
       }
     }
 
-    // Nonlinear steering curve: softer, more precise around center; full authority when held
+    // Gentle nonlinear response curve around center for fine straight-line adjustments
     const steerShaped =
-      Math.sign(this.steerInputFiltered) * Math.pow(Math.abs(this.steerInputFiltered), 1.38);
+      Math.sign(this.steerInputFiltered) * Math.pow(Math.abs(this.steerInputFiltered), 1.32);
 
     // Vehicle body slip angle (beta): positive when sliding to the right (tail kicked left)
     const beta = speed > 2.2 ? Math.atan2(vRight, Math.max(1.5, Math.abs(vFwd))) : 0;
@@ -383,23 +381,21 @@ export class DriftCarPhysics {
 
     let steerNorm = steerShaped;
     if (this.assistMode === 'sat-assist' && vFwd > 2.5) {
-      // Physically grounded Self-Aligning Torque (SAT) counter-steer model:
-      // Real front caster + pneumatic trail aligns front wheels with the car's velocity vector (beta)
-      // plus yaw-rate damping, automatically catching snap-oversteer so drifts glide smoothly at
-      // controllable 15°–42° angles instead of spinning out!
+      // Self-Aligning Torque (SAT) counter-steer engages ONLY during genuine drifts (> 10°),
+      // never interfering with normal straight-line driving or gentle lane corrections!
+      // During a drift, SAT aligns front wheels ~76% toward beta so the front tires keep
+      // ~8°–11° of real cornering bite INTO the turn (curving the car smoothly around hairpins!).
       const absBeta = Math.abs(beta);
-      const satRamp = Math.max(0, Math.min(1, (absBeta - 0.06) / 0.16));
+      const satRamp = Math.max(0, Math.min(1, (absBeta - 0.16) / 0.18));
       const handbrakeSuppression = 1.0 - handbrake * 0.65;
       const satCounterSteer =
-        (beta * 1.04 + this.yawRate * 0.15) / this.spec.maxSteerRad;
+        (beta * 0.88 + this.yawRate * 0.14) / this.spec.maxSteerRad;
 
-      // Speed-sensitive steering scale (calm at speed, responsive in hairpins)
-      const baseSpeedScale = 0.34 + 0.66 / (1.0 + (speed / 22) * (speed / 22));
-      // When already sliding deeply, soften EXTRA turn-in into the slide so you hold a smooth
-      // angle rather than over-rotating into a spin, while keeping full counter-steer authority!
+      // Speed-sensitive steering scale (stable on straights, agile in hairpins)
+      const baseSpeedScale = 0.38 + 0.62 / (1.0 + (speed / 24) * (speed / 24));
       const steeringIntoSlide = steerShaped * beta < -0.02;
       const deepSlideDamp = steeringIntoSlide
-        ? Math.max(0.36, 1.0 - Math.max(0, absBeta - 0.20) * 1.25)
+        ? Math.max(0.45, 1.0 - Math.max(0, absBeta - 0.24) * 1.1)
         : 1.0;
 
       steerNorm = Math.max(
@@ -407,14 +403,13 @@ export class DriftCarPhysics {
         Math.min(
           1,
           steerShaped * baseSpeedScale * deepSlideDamp +
-            satCounterSteer * 0.86 * satRamp * handbrakeSuppression
+            satCounterSteer * 0.80 * satRamp * handbrakeSuppression
         )
       );
     } else if (this.assistMode === 'sim') {
-      // Pure simulation steering with light pneumatic-trail feel only when player releases wheel
       const satReturn =
-        Math.abs(rawSteer) < 0.05 && vFwd > 4.0
-          ? (beta * 0.45) / this.spec.maxSteerRad
+        Math.abs(rawSteer) < 0.05 && vFwd > 4.0 && Math.abs(beta) > 0.16
+          ? (beta * 0.4) / this.spec.maxSteerRad
           : 0;
       steerNorm = Math.max(-1, Math.min(1, steerShaped + satReturn));
     }
@@ -823,16 +818,36 @@ export class DriftCarPhysics {
       totalCarRight -= (vRight / speed) * dragMag;
     }
 
-    // Yaw aerodynamic + progressive drift stabilization damping
-    // Prevents snap-spin runaway past ~35° while keeping slides fluid & progressive!
-    totalYawTorque -= this.yawRate * (240 + speed * 16.0);
-    if (this.assistMode === 'sat-assist' && speed > 4.0) {
+    // Yaw aerodynamic + straight-line caster stability + progressive drift angle cushion
+    totalYawTorque -= this.yawRate * (280 + speed * 18.0);
+    if (this.assistMode === 'sat-assist' && speed > 3.5) {
       const absBeta = Math.abs(beta);
-      // If nose is rotating even deeper into an already large drift angle (> 24°), gently cushion yaw momentum
+      // 1. Straight-line stability: when player releases Left/Right arrows outside a big drift,
+      //    naturally settle yawRate & residual slide so the car tracks dead-straight effortlessly!
+      if (Math.abs(rawSteer) < 0.05 && Math.abs(this.steerInputFiltered) < 0.15 && absBeta < 0.22) {
+        totalYawTorque -= this.yawRate * (950 + speed * 38.0);
+      }
+      // 2. Drift cornering thrust & spin cushion:
+      //    If nose rotates deeper past 22° into a spin, gently cushion yaw momentum
       const overRotating = beta * this.yawRate > 0;
-      if (overRotating && absBeta > 0.38) {
-        const excessAngle = absBeta - 0.38;
-        totalYawTorque -= Math.sign(this.yawRate) * excessAngle * (1850 + Math.abs(this.yawRate) * 1400);
+      if (overRotating && absBeta > 0.36) {
+        const excessAngle = absBeta - 0.36;
+        totalYawTorque -= Math.sign(this.yawRate) * excessAngle * (1950 + Math.abs(this.yawRate) * 1450);
+      }
+      // 3. Real drift lateral cornering bite: when drifting under power (nose angled into the turn),
+      //    sidewall bite + angled thrust curves the car's trajectory cleanly INTO the turn direction
+      //    instead of plowing straight ahead!
+      if (absBeta > 0.14 && throttle > 0.15) {
+        // Nose points toward `-sign(beta)` relative to velocity:
+        // e.g. drifting RIGHT => beta < 0 => nose points RIGHT (+right) => curve velocity toward +right!
+        const turnDir = -Math.sign(beta);
+        const biteForce =
+          turnDir *
+          Math.min(1.0, (absBeta - 0.12) / 0.35) *
+          (0.45 + 0.55 * throttle) *
+          this.spec.mass *
+          4.2;
+        totalCarRight += biteForce;
       }
     }
 

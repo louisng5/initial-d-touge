@@ -61,11 +61,14 @@ export function computeCombinedTireForces(
   const kappa = Math.max(-2.5, Math.min(2.5, slipRatio));
   const alpha = Math.max(-1.45, Math.min(1.45, slipAngle));
 
-  // Peak slip references for Kamm's friction ellipse normalization
-  const kappaPeak = 0.12;
-  const alphaPeak = 0.145; // ~8.3 degrees peak lateral grip
+  // Asymmetric Kamm's friction ellipse:
+  // - Under braking/handbrake (kappa < 0): tighter ellipse breaks rear lateral grip crisply to initiate drifts
+  // - Under throttle (kappa >= 0): generous ellipse keeps strong cornering bite + forward drive thrust
+  //   so powering through a drift carves cleanly INTO the turn instead of plowing straight!
+  const kappaPeak = kappa < 0 ? 0.14 : 0.24;
+  const alphaPeak = 0.16; // ~9.2 degrees peak lateral grip
 
-  const sx = kappa / kappaPeak;
+  const sx = (kappa / kappaPeak) * (kappa < 0 ? 0.95 : 0.68);
   const sy = Math.tan(alpha) / Math.tan(alphaPeak);
   const sMag = Math.hypot(sx, sy);
 
@@ -74,14 +77,15 @@ export function computeCombinedTireForces(
   }
 
   // Effective combined slip scalars projected along longitudinal and lateral axes
-  const kappaComb = sMag * kappaPeak;
+  const kappaComb = Math.min(0.85, sMag * kappaPeak);
   const alphaComb = Math.atan(sMag * Math.tan(alphaPeak));
 
   const fxPure = pacejkaMagic(kappaComb, spec.Bx, spec.Cx, spec.Dx * muScale * fz, spec.Ex);
   const fyPure = pacejkaMagic(alphaComb, spec.By, spec.Cy, spec.Dy * muScale * fz, spec.Ey);
 
   // Friction circle partitioning (Kamm's circle):
-  // When braking or wheelspinning hard, |sx|/sMag grows so |sy|/sMag shrinks -> lateral grip drops!
+  // Keep longitudinal & lateral forces physically coupled while avoiding total lateral collapse
+  // during moderate drift wheelspin so the car carves the corner cleanly!
   const fx = (sx / sMag) * fxPure;
   const fy = -(sy / sMag) * fyPure; // Opposes lateral velocity
 
