@@ -223,13 +223,90 @@ export class TougeActorsRenderer {
     });
 
     const style: NpcCarStyle = npc.style;
+    const isHkBus = style === 'hk-bus';
+    const isHkMinibus = style === 'hk-minibus';
+    const isHkTaxi = style === 'hk-taxi';
     const isTruck = style === 'box-truck';
     const isVan = style === 'kei-van';
     const isHatch = style === 'hatch';
     const w = npc.halfWidth * 2.0;
     const l = npc.halfLength * 2.0;
 
-    if (isTruck) {
+    if (isHkBus) {
+      // Iconic Hong Kong KMB Champagne-Gold Double-Decker Bus (九巴雙層巴士!)
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(w, 1.85, l), bodyMat);
+      lowerBody.position.set(0, 1.28, 0);
+      root.add(lowerBody);
+
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.4 });
+      const midStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.24, l + 0.02), stripeMat);
+      midStripe.position.set(0, 2.22, 0);
+      root.add(midStripe);
+
+      const upperBody = new THREE.Mesh(new THREE.BoxGeometry(w, 1.65, l), bodyMat);
+      upperBody.position.set(0, 3.16, 0);
+      root.add(upperBody);
+
+      // Glowing illuminated upper & lower deck passenger windows!
+      const busWinMat = new THREE.MeshStandardMaterial({
+        color: 0xffe8b0,
+        emissive: 0xffd27a,
+        emissiveIntensity: 1.6,
+        roughness: 0.2,
+      });
+      for (const wy of [1.48, 3.18]) {
+        const sideWin = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.72, l * 0.88), busWinMat);
+        sideWin.position.set(0, wy, 0);
+        root.add(sideWin);
+      }
+      // Front amber KMB Route LED display!
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 5.5,
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, 0.24, 0.08), ledMat);
+      led.position.set(0, 2.38, -l * 0.5 - 0.02);
+      root.add(led);
+    } else if (isHkMinibus) {
+      // Iconic Hong Kong 16-Seat Minibus (紅頂／綠頂小巴: Cream body + bright green/red roof!)
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, 1.38, l), bodyMat);
+      lower.position.set(0, 1.0, 0);
+      root.add(lower);
+
+      const roofCol = npc.id % 2 === 0 ? 0x15803d : 0xdc2626;
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofCol, roughness: 0.42 });
+      const topBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.34, l + 0.02), roofMat);
+      topBand.position.set(0, 1.84, 0);
+      root.add(topBand);
+
+      const winBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.52, l * 0.84), this.glassMat);
+      winBand.position.set(0, 1.32, 0);
+      root.add(winBand);
+    } else if (isHkTaxi) {
+      // Iconic Hong Kong Red Urban Taxi (香港紅的士: Crimson body + Silver roof + glowing TAXI sign!)
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, 0.56, l), bodyMat);
+      lower.position.set(0, 0.54, 0);
+      root.add(lower);
+
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.85, 0.48, l * 0.50), this.glassMat);
+      cab.position.set(0, 0.98, 0.14);
+      root.add(cab);
+
+      const silverRoofMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.65, roughness: 0.25 });
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.12, l * 0.48), silverRoofMat);
+      roof.position.set(0, 1.25, 0.14);
+      root.add(roof);
+
+      const taxiSignMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xfff8dc,
+        emissiveIntensity: 6.0,
+      });
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.16), taxiSignMat);
+      sign.position.set(0, 1.38, -0.05);
+      root.add(sign);
+    } else if (isTruck) {
       // Iconic Japanese 2-Ton Expressway Box Truck (貨車) with tall cargo box & amber roof markers!
       const cabMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.35, roughness: 0.45 });
       const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 1.48, l * 0.28), cabMat);

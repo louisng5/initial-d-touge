@@ -175,6 +175,85 @@ def make_highway_asphalt():
     print(f"[Tex] Saved {out}")
 
 
+def make_hk_lungcheung_asphalt():
+    """
+    Seamless 3-lane Hong Kong Lung Cheung Road (龍翔道 Route 7) asphalt texture:
+    3 crisp HK expressway lanes with 2 dashed white lane dividers and white edge shoulder lines.
+    """
+    out = os.path.join(TEX_DIR, "hk_lungcheung_asphalt.png")
+    w, h = 1024, 1024
+    rng = random.Random(700)
+    img = Image.new("RGB", (w, h), (36, 38, 42))
+    px = img.load()
+
+    for y in range(h):
+        for x in range(w):
+            u = x / w
+            # 3 polished wheel-wear lane centers at 0.19, 0.50, 0.81
+            darken = 0
+            for lc in (0.19, 0.50, 0.81):
+                d = abs(u - lc)
+                if d < 0.10:
+                    darken -= int(6 * (1.0 - d / 0.10))
+            n = rng.randint(-8, 8)
+            base = 42 + darken + n
+            px[x, y] = (
+                max(15, min(88, base)),
+                max(15, min(90, base + 1)),
+                max(17, min(94, base + 3)),
+            )
+
+    draw = ImageDraw.Draw(img)
+    # Crisp white outer edge lines (HK expressway hard-shoulder markings)
+    edge_l = int(w * 0.042)
+    edge_r = int(w * 0.958)
+    draw.rectangle([edge_l - 7, 0, edge_l + 7, h], fill=(224, 226, 228))
+    draw.rectangle([edge_r - 7, 0, edge_r + 7, h], fill=(224, 226, 228))
+
+    # 2 crisp dashed white lane dividers (authentic 3-lane Lung Cheung Road!)
+    for frac in (0.345, 0.655):
+        lx = int(w * frac)
+        for seg_y in range(0, h, 256):
+            draw.rectangle([lx - 6, seg_y + 20, lx + 6, seg_y + 150], fill=(228, 230, 234))
+
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.45))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
+def make_hk_gantry_sign(font_path):
+    """
+    Authentic Hong Kong Transport Department dark-green Route 7 overhead gantry sign:
+    [7] 黃大仙 / 鑽石山 / 觀塘 — WONG TAI SIN / KWUN TONG with downward lane arrows!
+    """
+    out = os.path.join(TEX_DIR, "hk_route7_gantry.png")
+    w, h = 1024, 320
+    # Iconic HK Expressway deep British/HK green (#006241)
+    img = Image.new("RGB", (w, h), (4, 98, 66))
+    draw = ImageDraw.Draw(img)
+    # Crisp white rounded border
+    draw.rectangle([10, 10, w - 11, h - 11], outline=(244, 248, 246), width=8)
+    # Iconic yellow Route 7 shield on top-left
+    draw.rectangle([40, 34, 140, 134], fill=(248, 198, 24), outline=(18, 22, 20), width=5)
+    if font_path:
+        f_num = ImageFont.truetype(font_path, 74)
+        f_zh = ImageFont.truetype(font_path, 66)
+        f_en = ImageFont.truetype(font_path, 38)
+        draw.text((68, 42), "7", fill=(16, 18, 20), font=f_num)
+        draw.text((170, 34), "黃大仙   鑽石山   觀塘", fill=(248, 252, 250), font=f_zh)
+        draw.text((172, 122), "WONG TAI SIN  •  KWUN TONG", fill=(236, 244, 240), font=f_en)
+    else:
+        draw.text((70, 60), "7  WONG TAI SIN / KWUN TONG", fill=(255, 255, 255))
+
+    # 3 crisp white downward lane arrows across bottom!
+    for ax in (210, 512, 814):
+        draw.rectangle([ax - 10, 198, ax + 10, 252], fill=(246, 250, 248))
+        draw.polygon([(ax - 32, 246), (ax + 32, 246), (ax, 290)], fill=(246, 250, 248))
+
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
 def make_banner_texture(font_path, filename, jp_title, en_subtitle, accent_rgba):
     out = os.path.join(TEX_DIR, filename)
     w, h = 1024, 256
@@ -215,6 +294,8 @@ if __name__ == "__main__":
     make_gunma_plate(fp)
     make_road_asphalt()
     make_highway_asphalt()
+    make_hk_lungcheung_asphalt()
+    make_hk_gantry_sign(fp)
     make_chevron_texture()
     make_banner_texture(
         fp,
@@ -271,4 +352,11 @@ if __name__ == "__main__":
         "灣岸高速 C1 環狀線",
         "WANGAN EXPRESSWAY  •  4-LANE HEAVY TRAFFIC",
         (16, 185, 129, 255),
+    )
+    make_banner_texture(
+        fp,
+        "lungcheung_banner.png",
+        "香港 龍翔道 7號幹線",
+        "LUNG CHEUNG ROAD HK  •  BEACON HILL TO KWUN TONG",
+        (220, 38, 38, 255),
     )

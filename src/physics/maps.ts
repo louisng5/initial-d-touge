@@ -6,7 +6,8 @@ export type TougeMapId =
   | 'usui'
   | 'happogahara'
   | 'tsubaki'
-  | 'wangan';
+  | 'wangan'
+  | 'lungcheung';
 
 export interface TougeMapConfig {
   id: TougeMapId;
@@ -180,6 +181,25 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     fogDensity: 0.0030,
     lampColor: 0xdbeafe,
     accentColor: '#10b981',
+  },
+  {
+    id: 'lungcheung',
+    nameZh: '香港 龍翔道',
+    nameEn: 'LUNG CHEUNG ROAD HK (ROUTE 7)',
+    shortLabel: '龍翔道 HK',
+    lengthLabel: '7.3 km',
+    badge: '實景地圖+大廈',
+    radarTitle: 'HK ROUTE 7',
+    radarHint: '7.3 KM • 3-LANE',
+    jumpLabel: '畢架山觀景台',
+    summary: '真實 OSM 道路＋550 棟實景九龍大廈＋畢架山／獅子山地勢，穿梭紅的、小巴與雙層九巴！',
+    modelUrl: '/models/hk_lungcheung.glb',
+    dataUrl: '/data/track_lungcheung.json',
+    skyColor: 0x090b16,
+    fogColor: 0x101322,
+    fogDensity: 0.0024,
+    lampColor: 0xffa73b,
+    accentColor: '#ef4444',
   },
 ];
 

@@ -156,6 +156,15 @@ export const MAP_RIVALS: Record<TougeMapId, RivalProfile> = {
     style: 'coupe',
     paceFactor: 1.15,
   },
+  lungcheung: {
+    driverZh: '龍翔道車神',
+    carName: 'Civic Type R (FK8)',
+    teamName: 'Kowloon Midnight',
+    bodyColor: 0xf8fafc, // Championship White FK8!
+    accentColor: 0xdc2626,
+    style: 'hatch',
+    paceFactor: 1.12,
+  },
 };
 
 export function getModeConfig(id: GameModeId): GameModeConfig {

@@ -158,14 +158,14 @@ async function bootstrap() {
 
   function applyHighwaySpec() {
     const modeCfg = getModeConfig(currentModeId);
-    car.highwaySpec = Boolean(modeCfg.highwayBoost || currentMapId === 'wangan');
+    car.highwaySpec = Boolean(modeCfg.highwayBoost || currentMapId === 'wangan' || currentMapId === 'lungcheung');
   }
 
   async function selectMode(modeId: GameModeId, restartRun: boolean) {
     currentModeId = modeId;
     const modeCfg = getModeConfig(modeId);
-    // When picking Highway Rush while on a touge map, jump straight to the 4-lane Wangan Expressway!
-    if (modeCfg.preferredMap && currentMapId !== modeCfg.preferredMap) {
+    // When picking Highway Rush while on a touge map, jump straight to a multi-lane highway (keep lungcheung if already on HK!)
+    if (modeCfg.preferredMap && currentMapId !== modeCfg.preferredMap && currentMapId !== 'lungcheung') {
       await selectMap(modeCfg.preferredMap, restartRun);
       return;
     }
@@ -203,7 +203,9 @@ async function bootstrap() {
       nextCar.assistMode = currentAssist;
       nextCar.setTransmissionMode(currentTrans);
       nextCar.tuning = { ...activeTuning };
-      nextCar.highwaySpec = Boolean(getModeConfig(currentModeId).highwayBoost || mapId === 'wangan');
+      nextCar.highwaySpec = Boolean(
+        getModeConfig(currentModeId).highwayBoost || mapId === 'wangan' || mapId === 'lungcheung'
+      );
       car = nextCar;
 
       vfx.clearSkidMarks();

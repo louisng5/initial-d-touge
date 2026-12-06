@@ -15,9 +15,9 @@ function loadAkinaTrack(): TougeTrack {
 }
 
 describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => {
-  it('defines 5 distinct game modes and unique rivals for all 8 maps (including Wangan Expressway)', () => {
+  it('defines 5 distinct game modes and unique rivals for all 9 maps (including Wangan & HK Lung Cheung Road)', () => {
     expect(GAME_MODES.length).toBe(5);
-    expect(TOUGE_MAPS.length).toBe(8);
+    expect(TOUGE_MAPS.length).toBe(9);
     for (const m of TOUGE_MAPS) {
       const r = MAP_RIVALS[m.id];
       expect(r).toBeDefined();
@@ -171,5 +171,29 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     expect(actors.nearMissCount).toBe(2);
     expect(actors.nearMissCombo).toBe(2);
     expect(player.driftScore).toBe(score0 + 1500);
+  });
+
+  it('loads real 7.29 km HK Lung Cheung Road (OSM + SRTM) and spawns 38 HK Red Taxis, Minibuses & KMB Buses across 3 lanes', () => {
+    const hkPath = path.resolve(__dirname, '../../public/data/track_lungcheung.json');
+    const raw = JSON.parse(fs.readFileSync(hkPath, 'utf-8')) as TrackData;
+    const track = new TougeTrack(raw);
+    const player = new FastBoatDriftCar(track);
+    player.highwaySpec = true;
+    const actors = new TougeActorsManager(track, 'lungcheung', 'highway-rush');
+
+    expect(raw.totalLength).toBeGreaterThan(7000);
+    const ys = raw.points.map((p) => p.y);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(100); // Real Beacon Hill 155m -> Choi Hung 5m elevation drop!
+    expect(actors.npcs.length).toBe(38);
+    expect(actors.npcs.some((n) => n.style === 'hk-taxi')).toBe(true);
+    expect(actors.npcs.some((n) => n.style === 'hk-minibus')).toBe(true);
+    expect(actors.npcs.some((n) => n.style === 'hk-bus')).toBe(true);
+    expect(new Set(actors.npcs.map((n) => n.laneIdx)).size).toBe(3);
+
+    for (let i = 0; i < 120; i++) {
+      player.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      actors.update(1 / 60, player, true);
+    }
+    expect(Number.isFinite(player.x) && Number.isFinite(player.y) && Number.isFinite(player.z)).toBe(true);
   });
 });

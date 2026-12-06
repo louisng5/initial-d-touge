@@ -3,7 +3,7 @@ import { TougeMapId } from '../physics/maps';
 import { TougeTrack } from '../physics/track';
 import { GameModeId, getModeConfig, MAP_RIVALS, RivalProfile } from './modes';
 
-export type NpcCarStyle = 'kei-van' | 'sedan' | 'hatch' | 'box-truck';
+export type NpcCarStyle = 'kei-van' | 'sedan' | 'hatch' | 'box-truck' | 'hk-taxi' | 'hk-minibus' | 'hk-bus';
 
 export interface RivalState {
   profile: RivalProfile;
@@ -85,6 +85,7 @@ const NPC_COLORS = [
 
 const NPC_STYLES: NpcCarStyle[] = ['sedan', 'kei-van', 'hatch', 'sedan'];
 const HIGHWAY_STYLES: NpcCarStyle[] = ['box-truck', 'sedan', 'kei-van', 'hatch', 'sedan', 'box-truck', 'sedan'];
+const HK_HIGHWAY_STYLES: NpcCarStyle[] = ['hk-bus', 'hk-taxi', 'hk-minibus', 'sedan', 'hk-taxi', 'box-truck', 'hk-taxi', 'hk-minibus', 'hatch'];
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -222,35 +223,64 @@ export class TougeActorsManager {
     }
 
     // 2. Spawn NPC Traffic:
-    // - Wide 4-lane Expressway (rw >= 7.5m): 42 dense multi-lane forward highway cars & trucks with guaranteed weaving gaps!
+    // - Wide 3-lane HK Expressway (lungcheung, rw ~7.5m): 36 dense HK Red Taxis, Minibuses, KMB Double-Decker Buses & cars!
+    // - Wide 4-lane Tokyo Wangan Expressway (rw >= 8.5m): 42 dense multi-lane forward highway cars & box trucks!
     // - 2-lane Touge Mountain: 14 standard (or 26 dense in highway-rush) bidirectional Japanese left-hand traffic!
     this.npcs = [];
     if (mode.hasTraffic) {
       const finishS = this.track.data.finishS;
-      const isFourLane = rw >= 7.5;
+      const isMultiLaneHighway = rw >= 7.0;
 
-      if (isFourLane) {
-        const lanes = [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74];
-        const laneBaseKmh = [68, 86, 104, 122]; // Left slow trucks -> right fast passing lane!
-        const count = mode.denseTraffic ? 42 : 24;
-        const packSpan = Math.min(finishS - startS - 140, 1250);
+      if (isMultiLaneHighway) {
+        const isHk = this.mapId === 'lungcheung';
+        const lanes = isHk
+          ? [-rw * 0.66, 0.0, rw * 0.66] // Authentic 3-lane HK Lung Cheung Road!
+          : [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74]; // 4-lane Wangan Expressway!
+        const nLanes = lanes.length;
+        const laneBaseKmh = isHk ? [64, 86, 108] : [68, 86, 104, 122];
+        const count = mode.denseTraffic ? (isHk ? 38 : 42) : (isHk ? 22 : 24);
+        const packSpan = Math.min(finishS - startS - 140, 1350);
         const step = packSpan / count;
 
         for (let i = 0; i < count; i++) {
-          // Pseudo-random lane assignment that guarantees at least 1 open lane every ~24m slice!
-          let laneIdx = (i * 3 + (i >> 2)) % 4;
+          let laneIdx = (i * 3 + (i >> 2)) % nLanes;
           const s = clamp(startS + 95 + i * step + ((i * 19) % 18), startS + 90, finishS - 90);
-          if (this.wouldBlockAllLanes(s, laneIdx, -1)) {
-            laneIdx = (laneIdx + 1) % 4;
+          if (this.wouldBlockAllLanes(s, laneIdx, -1, nLanes)) {
+            laneIdx = (laneIdx + 1) % nLanes;
           }
           const laneLat = lanes[laneIdx];
-          // Box trucks stick to left 2 lanes (0 & 1) like real Tokyo Wangan Expressway!
-          let style = HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
-          if (style === 'box-truck' && laneIdx >= 2) style = 'sedan';
-          const color = style === 'box-truck' ? 0xe5e7eb : NPC_COLORS[(i * 5 + 1) % NPC_COLORS.length];
+          let style = isHk
+            ? HK_HIGHWAY_STYLES[i % HK_HIGHWAY_STYLES.length]
+            : HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
+          // Heavy buses & box trucks stick to the left/middle lanes like real Hong Kong & Tokyo expressways!
+          if ((style === 'box-truck' || style === 'hk-bus') && laneIdx >= nLanes - 1) {
+            style = isHk ? 'hk-taxi' : 'sedan';
+          }
+          const color =
+            style === 'hk-taxi'
+              ? 0xdc2626
+              : style === 'hk-minibus'
+                ? 0xfef3c7
+                : style === 'hk-bus'
+                  ? 0xd9b978
+                  : style === 'box-truck'
+                    ? 0xe5e7eb
+                    : NPC_COLORS[(i * 5 + 1) % NPC_COLORS.length];
           const cruiseKmh = laneBaseKmh[laneIdx] + ((i % 3) - 1) * 6;
-          const halfWidth = style === 'box-truck' ? 1.02 : style === 'kei-van' ? 0.78 : 0.86;
-          const halfLength = style === 'box-truck' ? 3.15 : style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+          const halfWidth =
+            style === 'hk-bus' ? 1.08 : style === 'box-truck' ? 1.02 : style === 'kei-van' ? 0.78 : 0.86;
+          const halfLength =
+            style === 'hk-bus'
+              ? 4.55
+              : style === 'box-truck'
+                ? 3.15
+                : style === 'hk-minibus'
+                  ? 2.75
+                  : style === 'kei-van'
+                    ? 1.85
+                    : style === 'hatch'
+                      ? 1.98
+                      : 2.18;
 
           const p = this.track.sampleAtS(s);
           const yaw = -Math.atan2(p.fx, -p.fz);
@@ -454,7 +484,8 @@ export class TougeActorsManager {
   private updateNpcs(dt: number, playerS: number) {
     const finishS = this.track.data.finishS;
     const startS = this.track.data.startS;
-    const isFourLane = this.track.data.roadHalfWidth >= 7.5;
+    const isMultiLane = this.track.data.roadHalfWidth >= 7.0;
+    const nLanes = this.mapId === 'lungcheung' ? 3 : 4;
 
     for (const npc of this.npcs) {
       npc.hitCooldown = Math.max(0, npc.hitCooldown - dt);
@@ -463,12 +494,13 @@ export class TougeActorsManager {
       const cornerSlow = Math.abs(pCur.kappa) > 0.025 ? 0.68 : 1.0;
       let targetSpd = npc.cruiseSpeed * cornerSlow;
 
-      if (isFourLane) {
+      if (isMultiLane) {
         for (const other of this.npcs) {
           if (other.id === npc.id || other.laneIdx !== npc.laneIdx) continue;
           const ds = other.s - npc.s;
-          if (ds > 0 && ds < 26) {
-            targetSpd = Math.min(targetSpd, other.speed * (ds < 14 ? 0.85 : 0.98));
+          const minFollow = npc.halfLength + other.halfLength + 16;
+          if (ds > 0 && ds < minFollow) {
+            targetSpd = Math.min(targetSpd, other.speed * (ds < minFollow * 0.55 ? 0.84 : 0.98));
           }
         }
       }
@@ -476,14 +508,14 @@ export class TougeActorsManager {
       npc.speed = expDecay(npc.speed, targetSpd, 3.0, dt);
       npc.s += npc.direction * npc.speed * dt;
 
-      if (isFourLane) {
-        // Dense rolling Wangan highway pack: recycle passed cars seamlessly 240..540m ahead with guaranteed weaving gap!
+      if (isMultiLane) {
+        // Dense rolling expressway pack: recycle passed cars seamlessly 230..540m ahead with guaranteed weaving gap!
         if (npc.s < playerS - 68 || npc.s > finishS - 35) {
           const respawnS = playerS + 230 + ((npc.id * 59) % 310);
           if (
             respawnS < finishS - 70 &&
-            !this.isLaneCrowded(respawnS, npc.laneIdx, npc.id, 28) &&
-            !this.wouldBlockAllLanes(respawnS, npc.laneIdx, npc.id)
+            !this.isLaneCrowded(respawnS, npc.laneIdx, npc.id, 30) &&
+            !this.wouldBlockAllLanes(respawnS, npc.laneIdx, npc.id, nLanes)
           ) {
             npc.s = respawnS;
             npc.speed = npc.cruiseSpeed;
@@ -528,16 +560,16 @@ export class TougeActorsManager {
     return false;
   }
 
-  /** Guarantee at least 1 of the 4 highway lanes stays open in any 22m slice (never an unfair brick wall!). */
-  private wouldBlockAllLanes(candidateS: number, candidateLane: number, selfId: number): boolean {
+  /** Guarantee at least 1 highway lane stays open in any 24m slice (never an unfair brick wall!). */
+  private wouldBlockAllLanes(candidateS: number, candidateLane: number, selfId: number, nLanes = 4): boolean {
     const occupied = new Set<number>([candidateLane]);
     for (const other of this.npcs) {
       if (other.id === selfId) continue;
-      if (Math.abs(other.s - candidateS) < 22) {
+      if (Math.abs(other.s - candidateS) < 24) {
         occupied.add(other.laneIdx);
       }
     }
-    return occupied.size >= 4;
+    return occupied.size >= nLanes;
   }
 
   private isNpcCrowded(candidateS: number, dir: 1 | -1, selfId: number): boolean {
