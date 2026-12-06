@@ -17,11 +17,7 @@
           <span class="sep">•</span>
           <span id="hud-progress">0%</span>
         </div>
-        <div class="map-switcher" id="hud-map-switcher">
-          <button class="map-chip active" data-map="akina">秋名山</button>
-          <button class="map-chip" data-map="irohazaka">伊呂波坂</button>
-          <button class="map-chip" data-map="myogi">妙義山</button>
-        </div>
+        <div class="map-switcher" id="hud-map-switcher"></div>
       </div>
 
       <div class="timing-card">
@@ -126,7 +122,7 @@
         <div class="jp-kicker">頭文字D • INITIAL D TOUGE DRIFT SIMULATOR</div>
         <h1>MT. AKINA DOWNHILL</h1>
         <p class="subtitle">
-          Blender 3D AE86 Panda Trueno & 秋名山五連髮夾彎 × 快艇慣性滑行甩尾物理引擎
+          Blender 3D AE86 Panda Trueno & 7 條完整頭文字D超長山道（3.0–4.05 km，總長近 25 km）× 快艇慣性滑行甩尾物理引擎
         </p>
 
         <div class="physics-chips">
@@ -142,20 +138,7 @@
           <div><b>水溝蓋跑法：</b>在五連髮夾彎將內側輪胎精準壓入凹陷排水溝，感受溝壁提供的真實向心支撐力！</div>
         </div>
 
-        <div class="stage-select-grid" id="start-map-grid">
-          <button class="stage-option active" data-map="akina">
-            <strong>秋名山 下坡</strong>
-            <span>2.0 km • 隧道 + 五連髮夾彎</span>
-          </button>
-          <button class="stage-option" data-map="irohazaka">
-            <strong>伊呂波坂 下坡</strong>
-            <span>1.8 km • 雙明隧道 + 七連陡坡彎</span>
-          </button>
-          <button class="stage-option" data-map="myogi">
-            <strong>妙義山 夜間峠道</strong>
-            <span>1.8 km • 11.4m 寬高速彎 + 紅鐵大橋</span>
-          </button>
-        </div>
+        <div class="stage-select-grid" id="start-map-grid"></div>
 
         <button id="btn-start" class="start-btn" disabled>正在載入 Blender 3D 模型...</button>
       </div>
@@ -164,7 +147,7 @@
     <!-- Finish Overlay -->
     <div id="finish-modal" class="hidden">
       <div class="finish-card">
-        <div class="jp-kicker">STAGE CLEAR • 秋名山制霸</div>
+        <div id="finish-kicker" class="jp-kicker">STAGE CLEAR • 秋名山制霸</div>
         <h2>DOWNHILL COMPLETE!</h2>
         <div id="finish-summary" class="finish-grid"></div>
         <button id="btn-retry" class="start-btn">再跑一趟 (R)</button>

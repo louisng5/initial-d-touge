@@ -40,6 +40,7 @@ export class TougeSceneManager {
   // Dynamic pooled streetlamps (6 nearest Akina sodium lamps!)
   private lampLights: THREE.PointLight[] = [];
   private lampData: TrackLamp[] = [];
+  private starDome: THREE.Points | null = null;
 
   // Headlight pop-up animation (1 = open, 0 = closed / Blind Attack!)
   public headlightsOn = true;
@@ -73,7 +74,7 @@ export class TougeSceneManager {
       62,
       container.clientWidth / container.clientHeight,
       0.15,
-      550
+      820
     );
 
     // Night moon ambient + directional rim light so Panda Trueno silhouette gleams cleanly at night!
@@ -140,6 +141,7 @@ export class TougeSceneManager {
       opacity: 0.75,
     });
     const stars = new THREE.Points(geo, mat);
+    this.starDome = stars;
     this.scene.add(stars);
   }
 
@@ -410,6 +412,11 @@ export class TougeSceneManager {
         car.y + 0.58 + car.roadPitch * 18,
         car.z + carFwdZ * 26
       );
+    }
+
+    // Keep night sky star dome centered on camera across full 4.5 km mountain stages!
+    if (this.starDome) {
+      this.starDome.position.set(this.camera.position.x, this.camera.position.y - 80, this.camera.position.z);
     }
   }
 }

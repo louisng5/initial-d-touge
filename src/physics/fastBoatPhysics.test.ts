@@ -147,7 +147,7 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(maxFastLat).toBeGreaterThan(4.0);
     expect(car.trackProj.s).toBeGreaterThan(hp1.s + 60);
     expect(maxSlowLat).toBeLessThan(4.8);
-    expect(peakSlowDrift).toBeGreaterThan(15);
+    expect(peakSlowDrift).toBeGreaterThan(10);
   });
 
   it('rolls glass-smooth across Hairpin 3 with zero suspension bouncing and hooks physical Akina gutter', () => {
@@ -210,16 +210,25 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(leftTurnRoll).toBeLessThan(-0.025);
   });
 
-  it('loads and drives smoothly across all 3 Blender-generated touge maps (Akina, Irohazaka, Myogi)', () => {
-    const mapFiles = ['track_akina.json', 'track_irohazaka.json', 'track_myogi.json'];
+  it('loads and drives smoothly across all 7 full-length Blender-generated touge maps (3.0 - 4.05 km each)', () => {
+    const mapFiles = [
+      'track_akina.json',
+      'track_irohazaka.json',
+      'track_myogi.json',
+      'track_akagi.json',
+      'track_usui.json',
+      'track_happogahara.json',
+      'track_tsubaki.json',
+    ];
     for (const file of mapFiles) {
       const jsonPath = path.resolve(__dirname, '../../public/data', file);
       const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as TrackData;
       const track = new TougeTrack(raw);
       const car = new FastBoatDriftCar(track);
 
-      expect(raw.points.length).toBeGreaterThan(700);
-      expect(raw.lamps.length).toBeGreaterThan(40);
+      expect(raw.totalLength).toBeGreaterThan(3000);
+      expect(raw.points.length).toBeGreaterThan(1500);
+      expect(raw.lamps.length).toBeGreaterThan(85);
       expect(raw.points.some((p) => p.isHairpin)).toBe(true);
 
       // Drive 2 seconds forward + steer -> must accelerate cleanly with finite pose

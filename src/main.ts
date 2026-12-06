@@ -5,7 +5,7 @@ import { InputManager } from './game/input';
 import { TougeSceneManager } from './game/sceneManager';
 import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
-import { getMapConfig, TougeMapId } from './physics/maps';
+import { getMapConfig, TOUGE_MAPS, TougeMapId } from './physics/maps';
 import { TougeTrack } from './physics/track';
 import { AssistMode, EngineSpecId, TrackData, TransmissionMode } from './physics/types';
 import { TougeHUD } from './ui/hud';
@@ -22,8 +22,34 @@ async function bootstrap() {
   const btnHairpins = document.getElementById('btn-hairpins') as HTMLButtonElement;
   const btnEurobeat = document.getElementById('btn-eurobeat') as HTMLButtonElement;
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
-  const hudMapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#hud-map-switcher .map-chip'));
-  const startMapButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('#start-map-grid .stage-option'));
+  const hudMapSwitcher = document.getElementById('hud-map-switcher')!;
+  const startMapGrid = document.getElementById('start-map-grid')!;
+
+  // Render all 7 Touge stages dynamically from TOUGE_MAPS (single source of truth!)
+  const hudMapButtons: HTMLButtonElement[] = [];
+  const startMapButtons: HTMLButtonElement[] = [];
+  for (const m of TOUGE_MAPS) {
+    const chip = document.createElement('button');
+    chip.className = 'map-chip' + (m.id === 'akina' ? ' active' : '');
+    chip.dataset.map = m.id;
+    chip.textContent = m.shortLabel;
+    chip.title = `${m.nameZh} (${m.lengthLabel}) — ${m.summary}`;
+    hudMapSwitcher.appendChild(chip);
+    hudMapButtons.push(chip);
+
+    const card = document.createElement('button');
+    card.className = 'stage-option' + (m.id === 'akina' ? ' active' : '');
+    card.dataset.map = m.id;
+    card.innerHTML = `
+      <div class="stage-option-head">
+        <strong>${m.nameZh}</strong>
+        <span class="stage-len">${m.lengthLabel}</span>
+      </div>
+      <span>${m.badge} • ${m.summary}</span>
+    `;
+    startMapGrid.appendChild(card);
+    startMapButtons.push(card);
+  }
 
   const trackDataCache = new Map<TougeMapId, TrackData>();
   async function loadTrackData(mapId: TougeMapId): Promise<TrackData> {

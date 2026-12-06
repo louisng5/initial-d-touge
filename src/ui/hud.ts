@@ -32,6 +32,7 @@ export class TougeHUD {
   private radarTitleEl: HTMLElement;
   private radarHintEl: HTMLElement;
   private stageCardEl: HTMLElement;
+  private finishKickerEl: HTMLElement | null;
   private finishSummaryEl: HTMLElement;
 
   public telemetryVisible = true;
@@ -72,6 +73,7 @@ export class TougeHUD {
     this.radarTitleEl = document.getElementById('hud-radar-title')!;
     this.radarHintEl = document.getElementById('hud-radar-hint')!;
     this.stageCardEl = document.querySelector('.stage-card') as HTMLElement;
+    this.finishKickerEl = document.getElementById('finish-kicker');
   }
 
   public setTrack(trackData: TrackData, mapCfg: TougeMapConfig) {
@@ -82,6 +84,9 @@ export class TougeHUD {
     this.radarHintEl.textContent = mapCfg.radarHint;
     if (this.stageCardEl) {
       this.stageCardEl.style.borderLeftColor = mapCfg.accentColor;
+    }
+    if (this.finishKickerEl) {
+      this.finishKickerEl.textContent = `STAGE CLEAR • ${mapCfg.shortLabel}制霸`;
     }
     this.finishModalEl.classList.add('hidden');
   }
@@ -112,7 +117,9 @@ export class TougeHUD {
     this.timeEl.textContent = this.formatTime(tel.lapTime);
     this.bestTimeEl.textContent = tel.bestLapTime !== null ? this.formatTime(tel.bestLapTime) : '--:--.--';
     this.sectionEl.textContent = tel.section;
-    this.progressEl.textContent = `${tel.progressPct.toFixed(0)}%`;
+    const totalKm = (this.trackData.finishS - this.trackData.startS) / 1000;
+    const curKm = Math.max(0, Math.min(totalKm, (tel.progressPct / 100) * totalKm));
+    this.progressEl.textContent = `${curKm.toFixed(2)}/${totalKm.toFixed(2)} km (${tel.progressPct.toFixed(0)}%)`;
     this.driftTotalEl.textContent = tel.driftScore.toLocaleString();
 
     // Drift Banner

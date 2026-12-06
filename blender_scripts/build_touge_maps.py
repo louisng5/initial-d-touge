@@ -1,8 +1,12 @@
 """
-Blender Python script (bpy) to build 3 COMPLETE 3D Initial D Touge Downhill Stages:
-  1. Mt. Akina Downhill (秋名山 下坡)       — ~2.35 km, Start staging bay, mountain tunnel, 5 Consecutive Hairpins w/ drainage gutters, distant valley city lights
-  2. Irohazaka Downhill (伊呂波坂 下坡)     — ~2.25 km, 7 Steep Cliffside Hairpins, 2 concrete avalanche snow-shed galleries, autumn maple/cedar slopes
-  3. Mt. Myogi Touge    (妙義山 夜間峠道)   — ~2.65 km, Wide 11.4m Nightkids high-speed sweepers, illuminated mountain tunnel, steel truss bridge overpass
+Blender Python script (bpy) to build 7 COMPLETE, FULL-LENGTH 3D Initial D Touge Downhill Stages (~3.8 - 4.5 km each):
+  1. Mt. Akina Downhill       (秋名山 下坡)       — ~4.1 km, Rock Tunnel, Upper/Lower Snow Sheds, Canyon Bridge, 5 Consecutive Hairpins w/ 14cm Gutters
+  2. Irohazaka Downhill       (伊呂波坂 下坡)     — ~3.9 km, Autumn Nikko Maple Slopes, 3 Avalanche Snow Galleries, 2 Bridges, 10 Steep Cliff Hairpins
+  3. Mt. Myogi Touge          (妙義山 夜間峠道)   — ~4.4 km, Wide 11.4m Nightkids High-Speed Sweepers, 2 Mountain Tunnels, 2 Crimson Truss Bridges
+  4. Mt. Akagi Downhill       (赤城山 下坡)       — ~4.2 km, RedSuns Technical Touge, Summit Tunnel, Snow Shed, Valley Bridge, 6 Rhythmic Hairpins
+  5. Usui Pass — C-121        (碓冰峠 C-121)     — ~4.0 km, Impact Blue Misty Canyon, Narrower 9.6m Technical Road, Megane-Bashi Bridges & Corner C-121
+  6. Happogahara Touge        (八方原 峠道)       — ~3.9 km, Todo School Technical Gauntlet, Narrow 9.4m Switchbacks, Tunnel, Snow Shed & 7 Hairpins
+  7. Tsubaki Line Final Stage (箱根 椿線 下坡)    — ~4.5 km, Project D Final Stage (Hakone), Twin Mountain Tunnels, Gorge & Coastal Bridges, 7 Hairpins
 
 Run headlessly:
   python3 blender_scripts/generate_textures.py
@@ -79,12 +83,17 @@ def sample_point(pt, lat_offset, z_offset=0.0):
 
 
 # ==============================================================================
-# 3 COMPLETE INITIAL D TOUGE STAGE DEFINITIONS
+# 7 COMPLETE, FULL-LENGTH INITIAL D TOUGE STAGE DEFINITIONS (~3.8 - 4.5 KM EACH)
 # Segment format: (length_m, turn_deg, grade_pct, gutter_side, name, is_hairpin, structure)
 #   structure: None | "tunnel" | "snowshed" | "bridge"
+# Heading discipline: keep cumulative heading near 0° (±72° on switchback legs) so every
+# switchback advances steadily downhill in +Y with >= 55m separation and zero self-crossings!
 # ==============================================================================
 
 MAPS = [
+    # --------------------------------------------------------------------------
+    # 1. MT. AKINA DOWNHILL (秋名山 下坡) — ~4.12 km
+    # --------------------------------------------------------------------------
     {
         "id": "akina",
         "title": "Mt. Akina Downhill (秋名山 下坡)",
@@ -96,45 +105,71 @@ MAPS = [
         "road_half_width": 5.2,
         "gutter_width": 0.72,
         "gutter_depth": 0.14,
-        "start_z": 165.0,
+        "start_z": 280.0,
         "seed": 4286,
         "palette": {
-            "cliff": (0.072, 0.086, 0.078, 1.0),
+            "cliff": (0.070, 0.084, 0.076, 1.0),
+            "peak": (0.042, 0.055, 0.068, 1.0),
             "foliage_a": (0.032, 0.076, 0.048, 1.0),
             "foliage_b": (0.045, 0.095, 0.055, 1.0),
             "lamp_emit": (1.0, 0.72, 0.24, 1.0),
-            "struct_color": (0.20, 0.21, 0.23, 1.0),
+            "struct_color": (0.20, 0.22, 0.25, 1.0),
+            "sector_emit": (1.0, 0.36, 0.22, 1.0),
         },
         "segments": [
-            # Start Staging Area + Lake Haruna High-Speed Opening
-            (130.0,    0.0, -4.2,  0, "Haruna Start Straight", False, None),
-            ( 85.0,   46.0, -5.5,  1, "Sweeper 1 Right", False, None),
-            ( 75.0,  -52.0, -6.0, -1, "Sweeper 2 Left", False, None),
-            ( 90.0,    0.0, -6.0,  0, "Akina Rock Tunnel", False, "tunnel"),
-            ( 90.0,   82.0, -6.4,  1, "Ridge Approach Right", False, None),
-            ( 85.0,  -45.0, -6.5, -1, "Mid-Mountain S-Left", False, None),
-            (105.0,    0.0, -6.8,  0, "Upper Straight", False, None),
+            # Sector 1: Lake Haruna Start Staging Bay & Upper High-Speed Ridge
+            (135.0,    0.0, -4.2,  0, "Haruna Start Straight", False, None),       # h=0
+            ( 95.0,   46.0, -5.2,  1, "Water Tower Right", False, None),           # h=+46
+            ( 95.0,  -54.0, -5.6, -1, "Lakeside Left", False, None),               # h=-8
+            (115.0,    0.0, -5.8,  0, "Akina Rock Tunnel", False, "tunnel"),       # h=-8
+            ( 95.0,   62.0, -6.0,  1, "Ridge Lookout Right", False, None),         # h=+54
+            ( 95.0,  -60.0, -6.2, -1, "Pine Crest Left", False, None),             # h=-6
+            (110.0,    0.0, -6.0,  0, "Upper Ridge Straight", False, None),        # h=-6
+            ( 92.0,   52.0, -6.2,  1, "Upper Sweeper Right", False, None),         # h=+46
+            ( 90.0,    0.0, -6.2,  0, "Upper Avalanche Shed", False, "snowshed"),  # h=+46
+            ( 96.0,  -64.0, -6.4, -1, "Mid-Mountain S-Left", False, None),         # h=-18
+            ( 92.0,   58.0, -6.4,  1, "Mid-Mountain S-Right", False, None),        # h=+40
+            (115.0,    0.0, -6.4,  0, "Skate-Park Straight", False, None),         # h=+40
 
-            # Iconic 5 Consecutive Hairpins (五連髮夾彎) with Recessed Drainage Gutters!
-            ( 78.0, -144.0, -6.8, -1, "Hairpin 1 (Left)", True, None),
-            (120.0,    0.0, -6.2,  0, "Switchback 1-2", False, None),
-            ( 76.0,  144.0, -7.0,  1, "Hairpin 2 (Right)", True, None),
-            (115.0,    0.0, -6.4,  0, "Switchback 2-3", False, None),
-            ( 74.0, -144.0, -7.0, -1, "Hairpin 3 (Left)", True, None),
-            (115.0,    0.0, -6.4,  0, "Switchback 3-4", False, None),
-            ( 74.0,  144.0, -7.0,  1, "Hairpin 4 (Right)", True, None),
-            (110.0,    0.0, -6.2,  0, "Switchback 4-5", False, None),
-            ( 76.0, -140.0, -6.8, -1, "Hairpin 5 (Left)", True, None),
+            # Sector 2: Skate-Park Technical Esses & Approach to the 5 Hairpins
+            ( 90.0,  -66.0, -6.6, -1, "Observatory Left", False, None),            # h=-26
+            ( 98.0,   72.0, -6.6,  1, "Cedar Apex Right", False, None),            # h=+46
+            ( 90.0,  -56.0, -6.5, -1, "Fast Dipper Left", False, None),            # h=-10
+            (100.0,   80.0, -6.6,  1, "Hairpin Entry Right", False, None),         # h=+70
+            (110.0,    0.0, -6.6,  0, "Hairpin Approach Straight", False, None),   # h=+70
 
-            # Lower Technical Touge Gallery & High-Speed Finish Dash
-            ( 95.0,    0.0, -6.2,  0, "Lower Straight", False, None),
-            ( 78.0,   76.0, -6.0,  1, "Fast Cliff Right", False, None),
-            ( 75.0,    0.0, -5.8,  0, "Lower Snow Shed", False, "snowshed"),
-            ( 72.0,  -68.0, -5.6, -1, "Chicane Left", False, None),
-            ( 72.0,   64.0, -5.2,  1, "Final Right", False, None),
-            (155.0,    0.0, -3.5,  0, "Finish Straight", False, None),
+            # Sector 3: Iconic 5 Consecutive Hairpins (五連髮夾彎) with Recessed 14cm Gutters!
+            ( 78.0, -140.0, -6.8, -1, "Hairpin 1 (Left)", True, None),             # h=-70
+            (130.0,    0.0, -6.4,  0, "Switchback 1-2", False, None),              # h=-70
+            ( 76.0,  140.0, -7.0,  1, "Hairpin 2 (Right)", True, None),            # h=+70
+            (125.0,    0.0, -6.4,  0, "Switchback 2-3", False, None),              # h=+70
+            ( 74.0, -140.0, -7.0, -1, "Hairpin 3 (Left)", True, None),             # h=-70
+            (125.0,    0.0, -6.4,  0, "Switchback 3-4", False, None),              # h=-70
+            ( 74.0,  140.0, -7.0,  1, "Hairpin 4 (Right)", True, None),            # h=+70
+            (120.0,    0.0, -6.4,  0, "Switchback 4-5", False, None),              # h=+70
+            ( 76.0, -138.0, -6.8, -1, "Hairpin 5 (Left)", True, None),             # h=-68
+
+            # Sector 4: Lower Gorge, Bridges, Snow Shed & High-Speed Finish Dash
+            (120.0,    0.0, -6.2,  0, "Lower Gorge Straight", False, None),        # h=-68
+            ( 95.0,   76.0, -6.0,  1, "Gorge Exit Right", False, None),            # h=+8
+            ( 95.0,    0.0, -5.8,  0, "Lower Snow Shed", False, "snowshed"),       # h=+8
+            ( 92.0,   54.0, -5.8,  1, "Valley Overlook Right", False, None),       # h=+62
+            ( 98.0,  -68.0, -5.8, -1, "Fast Cliff S-Left", False, None),           # h=-6
+            (120.0,    0.0, -5.2,  0, "Akina Valley Bridge", False, "bridge"),     # h=-6
+            ( 95.0,   58.0, -5.5,  1, "Bridge Exit Right", False, None),           # h=+52
+            ( 92.0,  -62.0, -5.5, -1, "Bunta's Fast Left", False, None),           # h=-10
+            ( 95.0,   54.0, -5.2,  1, "Tofu Delivery Right", False, None),         # h=+44
+            ( 92.0,  -48.0, -5.0, -1, "Final Chicane Left", False, None),          # h=-4
+            (110.0,    0.0, -4.6,  0, "Shibukawa Approach", False, None),          # h=-4
+            ( 88.0,   38.0, -4.2,  1, "Final Sweeper Right", False, None),         # h=+34
+            ( 88.0,  -34.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
+            (180.0,    0.0, -3.2,  0, "Akina Finish Straight", False, None),       # h=0
         ],
     },
+
+    # --------------------------------------------------------------------------
+    # 2. IROHAZAKA DOWNHILL (伊呂波坂 下坡) — ~3.92 km (10 Steep Cliff Hairpins!)
+    # --------------------------------------------------------------------------
     {
         "id": "irohazaka",
         "title": "Irohazaka Downhill (伊呂波坂 下坡)",
@@ -146,42 +181,64 @@ MAPS = [
         "road_half_width": 5.0,
         "gutter_width": 0.72,
         "gutter_depth": 0.14,
-        "start_z": 185.0,
+        "start_z": 315.0,
         "seed": 7733,
         "palette": {
-            "cliff": (0.11, 0.085, 0.075, 1.0),
-            "foliage_a": (0.18, 0.055, 0.032, 1.0),  # Autumn Nikko crimson maple!
-            "foliage_b": (0.20, 0.11, 0.032, 1.0),   # Autumn golden foliage!
+            "cliff": (0.115, 0.082, 0.072, 1.0),
+            "peak": (0.085, 0.052, 0.048, 1.0),
+            "foliage_a": (0.19, 0.052, 0.030, 1.0),  # Autumn Nikko crimson maple!
+            "foliage_b": (0.21, 0.115, 0.032, 1.0),  # Autumn golden foliage!
             "lamp_emit": (1.0, 0.62, 0.18, 1.0),
-            "struct_color": (0.24, 0.22, 0.20, 1.0),
+            "struct_color": (0.26, 0.22, 0.19, 1.0),
+            "sector_emit": (1.0, 0.62, 0.12, 1.0),
         },
         "segments": [
-            # Nikko Cliffside Entry
-            (105.0,    0.0, -5.8,  0, "Akechidaira Start", False, None),
-            ( 72.0,   52.0, -6.8,  1, "Cliff Entry Right", False, None),
-            ( 75.0,    0.0, -7.2,  0, "Upper Snow Gallery", False, "snowshed"),
+            # Sector 1: Akechidaira Start & Upper Cliff Hairpins 1-3
+            (120.0,    0.0, -5.6,  0, "Akechidaira Start", False, None),           # h=0
+            ( 88.0,   68.0, -6.6,  1, "Cliff Entry Right", False, None),           # h=+68
+            ( 90.0,    0.0, -7.2,  0, "Upper Snow Gallery", False, "snowshed"),    # h=+68
+            ( 74.0, -138.0, -7.8, -1, "Iroha Hairpin 1 (Left)", True, None),       # h=-70
+            (118.0,    0.0, -7.4,  0, "Cliff Chute 1-2", False, None),             # h=-70
+            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 2 (Right)", True, None),      # h=+70
+            (115.0,    0.0, -7.4,  0, "Cliff Chute 2-3", False, None),             # h=+70
+            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 3 (Left)", True, None),       # h=-70
+            (110.0,    0.0, -7.4,  0, "Kegon Lookout Chute", False, None),         # h=-70
 
-            # 7 Consecutive Steep Cliffside Switchbacks!
-            ( 72.0, -148.0, -7.8, -1, "Iroha Hairpin 1 (Left)", True, None),
-            (105.0,    0.0, -7.4,  0, "Cliff Chute 1-2", False, None),
-            ( 70.0,  148.0, -8.0,  1, "Iroha Hairpin 2 (Right)", True, None),
-            (100.0,    0.0, -7.5,  0, "Cliff Chute 2-3", False, None),
-            ( 70.0, -148.0, -8.0, -1, "Iroha Hairpin 3 (Left)", True, None),
-            ( 98.0,    0.0, -7.4,  0, "Mid Cliff Gallery", False, "snowshed"),
-            ( 70.0,  148.0, -8.0,  1, "Iroha Hairpin 4 (Right)", True, None),
-            (100.0,    0.0, -7.4,  0, "Cliff Chute 4-5", False, None),
-            ( 70.0, -148.0, -8.0, -1, "Iroha Hairpin 5 (Left)", True, None),
-            (102.0,    0.0, -7.2,  0, "Cliff Chute 5-6", False, None),
-            ( 72.0,  146.0, -7.8,  1, "Iroha Hairpin 6 (Right)", True, None),
-            (105.0,    0.0, -6.8,  0, "Final Drop Straight", False, None),
-            ( 74.0, -138.0, -7.2, -1, "Iroha Hairpin 7 (Left)", True, None),
+            # Sector 2: Mid-Cliff Snow Gallery, Hairpins 4-6 & Canyon Bridge
+            ( 90.0,   70.0, -7.2,  1, "Mid-Cliff Sweeper Right", False, None),     # h=0
+            (105.0,    0.0, -7.2,  0, "Mid Avalanche Gallery", False, "snowshed"), # h=0
+            ( 85.0,   68.0, -7.4,  1, "Emperor Entry Right", False, None),         # h=+68
+            ( 72.0, -138.0, -8.0, -1, "Iroha Hairpin 4 (Left)", True, None),       # h=-70
+            (115.0,    0.0, -7.5,  0, "Cliff Chute 4-5", False, None),             # h=-70
+            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 5 (Right)", True, None),      # h=+70
+            (115.0,    0.0, -7.5,  0, "Cliff Chute 5-6", False, None),             # h=+70
+            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 6 (Left)", True, None),       # h=-70
+            (105.0,    0.0, -6.8,  0, "Waterfall Bridge Approach", False, None),   # h=-70
+            ( 86.0,   70.0, -6.4,  1, "Bridge Entry Right", False, None),          # h=0
+            (115.0,    0.0, -5.8,  0, "Kegon Gorge Bridge", False, "bridge"),      # h=0
 
-            # Valley Bridge Exit & Finish
-            ( 90.0,    0.0, -5.4,  0, "Nikko Canyon Bridge", False, "bridge"),
-            ( 65.0,   42.0, -4.5,  1, "Exit Sweeper Right", False, None),
-            (130.0,    0.0, -3.2,  0, "Umagaeshi Finish", False, None),
+            # Sector 3: Lower 4-Switchback Gauntlet (Hairpins 7-10) & Nikko Finish
+            ( 88.0,   68.0, -6.8,  1, "Lower Cliff Entry Right", False, None),     # h=+68
+            ( 95.0,    0.0, -7.2,  0, "Lower Snow Gallery", False, "snowshed"),    # h=+68
+            ( 72.0, -138.0, -8.0, -1, "Iroha Hairpin 7 (Left)", True, None),       # h=-70
+            (118.0,    0.0, -7.4,  0, "Cliff Chute 7-8", False, None),             # h=-70
+            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 8 (Right)", True, None),      # h=+70
+            (115.0,    0.0, -7.4,  0, "Cliff Chute 8-9", False, None),             # h=+70
+            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 9 (Left)", True, None),       # h=-70
+            (118.0,    0.0, -7.2,  0, "Final Drop Straight", False, None),         # h=-70
+            ( 74.0,  136.0, -7.6,  1, "Iroha Hairpin 10 (Right)", True, None),     # h=+66
+            (110.0,    0.0, -6.4,  0, "Final Cliff Straight", False, None),        # h=+66
+            ( 88.0,  -66.0, -5.8, -1, "Canyon Exit Left", False, None),            # h=0
+            (120.0,    0.0, -5.2,  0, "Nikko Valley Bridge", False, "bridge"),     # h=0
+            ( 85.0,   44.0, -4.6,  1, "Autumn Maple Right", False, None),          # h=+44
+            ( 85.0,  -44.0, -4.2, -1, "Final Exit Left", False, None),             # h=0
+            (170.0,    0.0, -3.2,  0, "Umagaeshi Finish", False, None),            # h=0
         ],
     },
+
+    # --------------------------------------------------------------------------
+    # 3. MT. MYOGI TOUGE (妙義山 夜間峠道) — ~4.42 km (11.4m Wide High-Speed Nightkids!)
+    # --------------------------------------------------------------------------
     {
         "id": "myogi",
         "title": "Mt. Myogi Touge (妙義山 夜間峠道)",
@@ -193,40 +250,386 @@ MAPS = [
         "road_half_width": 5.7,  # Wider 11.4m Nightkids high-speed highway touge!
         "gutter_width": 0.68,
         "gutter_depth": 0.12,
-        "start_z": 138.0,
+        "start_z": 245.0,
         "seed": 9932,
         "palette": {
-            "cliff": (0.068, 0.072, 0.095, 1.0),
-            "foliage_a": (0.030, 0.065, 0.062, 1.0),
-            "foliage_b": (0.042, 0.082, 0.074, 1.0),
-            "lamp_emit": (0.78, 0.90, 1.0, 1.0),     # Crisp white-blue mercury Nightkids highway lamps!
-            "struct_color": (0.28, 0.10, 0.10, 1.0), # Iconic crimson Japanese steel truss bridge!
+            "cliff": (0.068, 0.072, 0.098, 1.0),
+            "peak": (0.042, 0.048, 0.078, 1.0),
+            "foliage_a": (0.030, 0.065, 0.064, 1.0),
+            "foliage_b": (0.042, 0.084, 0.078, 1.0),
+            "lamp_emit": (0.78, 0.90, 1.0, 1.0),     # Crisp white-blue mercury Nightkids lamps!
+            "struct_color": (0.34, 0.09, 0.09, 1.0), # Iconic crimson Japanese steel truss bridge!
+            "sector_emit": (0.30, 0.78, 1.0, 1.0),
         },
         "segments": [
-            # High-Speed Nightkids Blast
-            (140.0,    0.0, -4.0,  0, "Myogi Start Straight", False, None),
-            (110.0,   64.0, -4.8,  1, "High-Speed Right 1", False, None),
-            (105.0,  -68.0, -5.0, -1, "High-Speed Left 1", False, None),
-            (120.0,    0.0, -4.8,  0, "Myogi Mountain Tunnel", False, "tunnel"),
-            (115.0,   88.0, -5.2,  1, "Sweeping Apex Right", False, None),
-            (110.0,  -78.0, -5.4, -1, "Flowing S-Left", False, None),
-            (130.0,    0.0, -4.5,  0, "Crimson Truss Bridge", False, "bridge"),
-            (105.0,   92.0, -5.5,  1, "Bridge Exit Sweeper", False, None),
-            (110.0,    0.0, -5.8,  0, "Nightkids Backstraight", False, None),
+            # Sector 1: Upper High-Speed Nightkids Highway Blast
+            (150.0,    0.0, -4.2,  0, "Myogi Start Straight", False, None),        # h=0
+            (115.0,   58.0, -4.8,  1, "High-Speed Right 1", False, None),          # h=+58
+            (115.0,  -64.0, -5.0, -1, "High-Speed Left 1", False, None),           # h=-6
+            (130.0,    0.0, -4.8,  0, "Myogi Mountain Tunnel 1", False, "tunnel"), # h=-6
+            (115.0,   68.0, -5.2,  1, "Sweeping Apex Right", False, None),         # h=+62
+            (115.0,  -62.0, -5.4, -1, "Flowing S-Left", False, None),              # h=0
+            (140.0,    0.0, -4.6,  0, "Crimson Truss Bridge 1", False, "bridge"),  # h=0
+            (110.0,   68.0, -5.4,  1, "Bridge Exit Sweeper", False, None),         # h=+68
+            (130.0,    0.0, -5.6,  0, "Nightkids Backstraight", False, None),      # h=+68
 
-            # Twin Wide Power-Drift Hairpins
-            ( 86.0, -136.0, -6.2, -1, "Myogi Hairpin 1 (Left)", True, None),
-            (135.0,    0.0, -5.8,  0, "Mid-Pass Blast", False, None),
-            ( 86.0,  136.0, -6.2,  1, "Myogi Hairpin 2 (Right)", True, None),
+            # Sector 2: Mid-Pass Wide Power-Drift Hairpins & Second Tunnel
+            ( 88.0, -134.0, -6.0, -1, "Myogi Hairpin 1 (Left)", True, None),       # h=-66
+            (145.0,    0.0, -5.8,  0, "Mid-Pass Blast", False, None),              # h=-66
+            ( 88.0,  134.0, -6.0,  1, "Myogi Hairpin 2 (Right)", True, None),      # h=+68
+            (130.0,    0.0, -5.6,  0, "GT-R Power Straight", False, None),         # h=+68
+            (110.0,  -68.0, -5.4, -1, "Fast Sweep Left", False, None),             # h=0
+            (125.0,    0.0, -5.2,  0, "Myogi Rock Tunnel 2", False, "tunnel"),     # h=0
+            (110.0,  -56.0, -5.4, -1, "Tunnel Exit Left", False, None),            # h=-56
+            (115.0,   62.0, -5.4,  1, "Wide Canyon Right", False, None),           # h=+6
+            (130.0,    0.0, -5.0,  0, "High-Speed Ridge Run", False, None),        # h=+6
 
-            # Blistering High-Speed S-Chicane & Finish
-            (115.0,    0.0, -5.2,  0, "Lower Canyon Straight", False, None),
-            ( 95.0,  -72.0, -5.0, -1, "Fast Double-Apex Left", False, None),
-            ( 95.0,   66.0, -4.6,  1, "Final Sweeper Right", False, None),
-            (165.0,    0.0, -3.0,  0, "Myogi Finish Blast", False, None),
+            # Sector 3: Lower Crimson Bridge, Power-Drift Hairpins 3-4 & Finish Blast
+            (140.0,    0.0, -4.6,  0, "Crimson Truss Bridge 2", False, "bridge"),  # h=+6
+            (110.0,   62.0, -5.4,  1, "Lower Sweeper Right", False, None),         # h=+68
+            ( 88.0, -134.0, -6.0, -1, "Myogi Hairpin 3 (Left)", True, None),       # h=-66
+            (140.0,    0.0, -5.8,  0, "Lower Canyon Chute", False, None),          # h=-66
+            ( 88.0,  134.0, -6.0,  1, "Myogi Hairpin 4 (Right)", True, None),      # h=+68
+            (125.0,    0.0, -5.4,  0, "Nightkids Sprint", False, None),            # h=+68
+            (108.0,  -72.0, -5.2, -1, "Fast Double-Apex Left", False, None),       # h=-4
+            (105.0,   56.0, -5.0,  1, "S-Chicane Right", False, None),             # h=+52
+            (105.0,  -52.0, -4.8, -1, "S-Chicane Left", False, None),              # h=0
+            (110.0,   44.0, -4.4,  1, "Final Sweeper Right", False, None),         # h=+44
+            (105.0,  -44.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
+            (185.0,    0.0, -3.0,  0, "Myogi Finish Blast", False, None),          # h=0
+        ],
+    },
+
+    # --------------------------------------------------------------------------
+    # 4. MT. AKAGI DOWNHILL (赤城山 下坡 — REDSUNS HOME STAGE) — ~4.20 km
+    # --------------------------------------------------------------------------
+    {
+        "id": "akagi",
+        "title": "Mt. Akagi Downhill (赤城山 下坡)",
+        "blend_name": "akagi_downhill.blend",
+        "glb_name": "akagi_downhill.glb",
+        "json_name": "track_akagi.json",
+        "legacy_json": None,
+        "banner_tex": "akagi_banner.png",
+        "road_half_width": 5.1,
+        "gutter_width": 0.70,
+        "gutter_depth": 0.13,
+        "start_z": 285.0,
+        "seed": 5188,
+        "palette": {
+            "cliff": (0.066, 0.088, 0.082, 1.0),
+            "peak": (0.038, 0.062, 0.064, 1.0),
+            "foliage_a": (0.028, 0.082, 0.058, 1.0), # Deep Akagi emerald cedar!
+            "foliage_b": (0.044, 0.105, 0.068, 1.0),
+            "lamp_emit": (1.0, 0.88, 0.56, 1.0),     # Warm halogen gold-white!
+            "struct_color": (0.28, 0.16, 0.18, 1.0), # RedSuns burgundy steel!
+            "sector_emit": (0.98, 0.25, 0.36, 1.0),
+        },
+        "segments": [
+            # Sector 1: Onuma Summit & High-Speed Rhythmic S-Curves
+            (135.0,    0.0, -4.8,  0, "Onuma Summit Start", False, None),          # h=0
+            ( 95.0,  -54.0, -5.6, -1, "RedSuns Opener Left", False, None),         # h=-54
+            ( 95.0,   60.0, -5.8,  1, "Onuma Ridge Right", False, None),           # h=+6
+            (115.0,    0.0, -5.8,  0, "Akagi Summit Tunnel", False, "tunnel"),     # h=+6
+            ( 96.0,   58.0, -6.2,  1, "Fast Crest Right", False, None),            # h=+64
+            ( 98.0,  -66.0, -6.4, -1, "RX-7 Rhythm Left", False, None),            # h=-2
+            (110.0,    0.0, -6.4,  0, "Upper Forest Straight", False, None),       # h=-2
+            ( 95.0,   72.0, -6.6,  1, "Technical Approach Right", False, None),     # h=+70
+            (110.0,    0.0, -6.6,  0, "RedSuns Entry Straight", False, None),      # h=+70
+
+            # Sector 2: Upper RedSuns Hairpin Complex (Hairpins 1-3) & Snow Shed
+            ( 76.0, -140.0, -7.0, -1, "Akagi Hairpin 1 (Left)", True, None),       # h=-70
+            (125.0,    0.0, -6.6,  0, "RedSuns Chute 1-2", False, None),           # h=-70
+            ( 76.0,  140.0, -7.0,  1, "Akagi Hairpin 2 (Right)", True, None),      # h=+70
+            (125.0,    0.0, -6.6,  0, "RedSuns Chute 2-3", False, None),           # h=+70
+            ( 76.0, -140.0, -7.0, -1, "Akagi Hairpin 3 (Left)", True, None),       # h=-70
+            (115.0,    0.0, -6.4,  0, "Mid-Pass Gallery Approach", False, None),   # h=-70
+            ( 92.0,   70.0, -6.2,  1, "Gallery Entry Right", False, None),         # h=0
+            (105.0,    0.0, -6.0,  0, "Akagi Avalanche Shed", False, "snowshed"),  # h=0
+            ( 92.0,  -56.0, -6.2, -1, "Mid-Mountain Esses Left", False, None),     # h=-56
+            ( 94.0,   62.0, -6.2,  1, "Mid-Mountain Esses Right", False, None),    # h=+6
+            (120.0,    0.0, -5.6,  0, "RedSuns Valley Bridge", False, "bridge"),   # h=+6
+
+            # Sector 3: Lower Technical Hairpins (4-6) & Precision Finish
+            ( 92.0,   64.0, -6.4,  1, "Lower Ridge Entry Right", False, None),     # h=+70
+            (105.0,    0.0, -6.6,  0, "Lower Hairpin Approach", False, None),      # h=+70
+            ( 76.0, -140.0, -7.2, -1, "Akagi Hairpin 4 (Left)", True, None),       # h=-70
+            (125.0,    0.0, -6.6,  0, "RedSuns Chute 4-5", False, None),           # h=-70
+            ( 76.0,  140.0, -7.2,  1, "Akagi Hairpin 5 (Right)", True, None),      # h=+70
+            (125.0,    0.0, -6.6,  0, "RedSuns Chute 5-6", False, None),           # h=+70
+            ( 76.0, -138.0, -7.0, -1, "Akagi Hairpin 6 (Left)", True, None),       # h=-68
+            (115.0,    0.0, -6.2,  0, "Lower Forest Straight", False, None),       # h=-68
+            ( 94.0,   68.0, -5.8,  1, "Fast Exit Sweeper Right", False, None),     # h=0
+            ( 92.0,  -52.0, -5.4, -1, "Keisuke Fast Left", False, None),           # h=-52
+            ( 94.0,   52.0, -5.2,  1, "Ryosuke Final Right", False, None),         # h=0
+            (110.0,    0.0, -4.6,  0, "Shrine Approach", False, None),             # h=0
+            ( 88.0,   42.0, -4.4,  1, "Final Kink Right", False, None),            # h=+42
+            ( 88.0,  -42.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
+            (175.0,    0.0, -3.2,  0, "Akagi Finish Straight", False, None),       # h=0
+        ],
+    },
+
+    # --------------------------------------------------------------------------
+    # 5. USUI PASS — CORNER C-121 (碓冰峠 — IMPACT BLUE) — ~4.05 km
+    # --------------------------------------------------------------------------
+    {
+        "id": "usui",
+        "title": "Usui Pass — C-121 (碓冰峠)",
+        "blend_name": "usui_pass.blend",
+        "glb_name": "usui_pass.glb",
+        "json_name": "track_usui.json",
+        "legacy_json": None,
+        "banner_tex": "usui_banner.png",
+        "road_half_width": 4.8,  # Narrower technical 9.6m Impact Blue canyon road!
+        "gutter_width": 0.66,
+        "gutter_depth": 0.13,
+        "start_z": 258.0,
+        "seed": 1210,
+        "palette": {
+            "cliff": (0.062, 0.078, 0.094, 1.0),
+            "peak": (0.036, 0.056, 0.076, 1.0),
+            "foliage_a": (0.028, 0.072, 0.074, 1.0), # Misty deep teal-pine!
+            "foliage_b": (0.040, 0.092, 0.088, 1.0),
+            "lamp_emit": (0.68, 0.94, 1.0, 1.0),     # Impact Blue cool cyan-white glow!
+            "struct_color": (0.36, 0.16, 0.12, 1.0), # Iconic brick-red Megane-Bashi!
+            "sector_emit": (0.16, 0.85, 0.96, 1.0),
+        },
+        "segments": [
+            # Sector 1: Karuizawa Flowing Corner-to-Corner Ridge & Brick Tunnel
+            (125.0,    0.0, -4.4,  0, "Karuizawa Start", False, None),             # h=0
+            ( 86.0,   58.0, -5.2,  1, "Corner C-184 Right", False, None),          # h=+58
+            ( 86.0,  -66.0, -5.4, -1, "Corner C-178 Left", False, None),           # h=-8
+            ( 86.0,   64.0, -5.6,  1, "Corner C-172 Right", False, None),          # h=+56
+            ( 86.0,  -56.0, -5.6, -1, "Corner C-166 Left", False, None),           # h=0
+            (110.0,    0.0, -5.6,  0, "Usui Brick Tunnel", False, "tunnel"),       # h=0
+            ( 88.0,  -58.0, -5.8, -1, "Misty Esses Left", False, None),            # h=-58
+            ( 90.0,   62.0, -6.0,  1, "Misty Esses Right", False, None),           # h=+4
+            ( 88.0,   64.0, -6.0,  1, "Canyon Entry Right", False, None),          # h=+68
+            (105.0,    0.0, -5.8,  0, "Megane-Bashi Approach", False, None),       # h=+68
+
+            # Sector 2: Megane-Bashi Bridge & Flowing Technical Hairpins (1-4)
+            (120.0,    0.0, -5.0,  0, "Megane-Bashi Bridge", False, "bridge"),     # h=+68
+            ( 74.0, -138.0, -6.6, -1, "Usui Hairpin 1 (Left)", True, None),        # h=-70
+            (115.0,    0.0, -6.2,  0, "Canyon Chute 1-2", False, None),            # h=-70
+            ( 74.0,  140.0, -6.6,  1, "Usui Hairpin 2 (Right)", True, None),       # h=+70
+            (115.0,    0.0, -6.2,  0, "Canyon Chute 2-3", False, None),            # h=+70
+            ( 74.0, -140.0, -6.6, -1, "Usui Hairpin 3 (Left)", True, None),        # h=-70
+            (115.0,    0.0, -6.2,  0, "Canyon Chute 3-4", False, None),            # h=-70
+            ( 74.0,  138.0, -6.6,  1, "Usui Hairpin 4 (Right)", True, None),       # h=+68
+            (105.0,    0.0, -6.0,  0, "Canyon Gallery Approach", False, None),     # h=+68
+            ( 88.0,  -68.0, -5.8, -1, "Gallery Entry Left", False, None),          # h=0
+            ( 98.0,    0.0, -5.8,  0, "Usui Snow Gallery", False, "snowshed"),     # h=0
+
+            # Sector 3: Legendary Corner C-121 & Lower Impact Blue Sprint
+            ( 88.0,  -56.0, -5.8, -1, "C-124 Setup Left", False, None),            # h=-56
+            (110.0,    0.0, -6.0,  0, "C-121 High-Speed Approach", False, None),   # h=-56
+            (102.0,  124.0, -6.4,  1, "CORNER C-121 (Right!)", True, None),        # h=+68 (Signature high-speed drift bend!)
+            (120.0,    0.0, -6.0,  0, "C-121 Exit Straight", False, None),         # h=+68
+            ( 74.0, -138.0, -6.6, -1, "Usui Hairpin 5 (Left)", True, None),        # h=-70
+            (115.0,    0.0, -6.0,  0, "Lower Chute 5-6", False, None),             # h=-70
+            ( 74.0,  138.0, -6.4,  1, "Usui Hairpin 6 (Right)", True, None),       # h=+68
+            (105.0,    0.0, -5.6,  0, "Lower Bridge Approach", False, None),       # h=+68
+            ( 86.0,  -68.0, -5.2, -1, "Bridge Turn-In Left", False, None),         # h=0
+            (115.0,    0.0, -4.8,  0, "Lower Usui Bridge", False, "bridge"),       # h=0
+            ( 86.0,   52.0, -4.8,  1, "Impact Blue Right", False, None),           # h=+52
+            ( 86.0,  -52.0, -4.4, -1, "Final Canyon Left", False, None),           # h=0
+            (165.0,    0.0, -3.2,  0, "Yokokawa Finish", False, None),             # h=0
+        ],
+    },
+
+    # --------------------------------------------------------------------------
+    # 6. HAPPOGAHARA TOUGE (八方原 — TODO SCHOOL) — ~3.92 km
+    # --------------------------------------------------------------------------
+    {
+        "id": "happogahara",
+        "title": "Happogahara Touge (八方原 峠道)",
+        "blend_name": "happogahara_touge.blend",
+        "glb_name": "happogahara_touge.glb",
+        "json_name": "track_happogahara.json",
+        "legacy_json": None,
+        "banner_tex": "happogahara_banner.png",
+        "road_half_width": 4.7,  # Tight 9.4m Todo School technical proving ground!
+        "gutter_width": 0.66,
+        "gutter_depth": 0.14,
+        "start_z": 276.0,
+        "seed": 8848,
+        "palette": {
+            "cliff": (0.074, 0.068, 0.098, 1.0),
+            "peak": (0.048, 0.040, 0.076, 1.0),
+            "foliage_a": (0.036, 0.060, 0.072, 1.0), # Deep highland spruce!
+            "foliage_b": (0.052, 0.074, 0.088, 1.0),
+            "lamp_emit": (0.90, 0.86, 1.0, 1.0),     # Crisp violet-white silver lamps!
+            "struct_color": (0.24, 0.20, 0.30, 1.0),
+            "sector_emit": (0.68, 0.42, 1.0, 1.0),
+        },
+        "segments": [
+            # Sector 1: Todo School Summit Sprint & Rapid Chicanes
+            (125.0,    0.0, -4.8,  0, "Todo School Start", False, None),           # h=0
+            ( 82.0,  -56.0, -5.8, -1, "Blind Chicane Left", False, None),          # h=-56
+            ( 84.0,   64.0, -6.0,  1, "Blind Chicane Right", False, None),         # h=+8
+            ( 84.0,  -62.0, -6.2, -1, "EK9 Rhythm Left", False, None),             # h=-54
+            ( 86.0,   54.0, -6.2,  1, "EK9 Rhythm Right", False, None),            # h=0
+            (110.0,    0.0, -6.2,  0, "Happogahara Tunnel", False, "tunnel"),      # h=0
+            ( 86.0,   70.0, -6.6,  1, "Crest Sweeper Right", False, None),         # h=+70
+            (105.0,    0.0, -6.8,  0, "Switchback Approach", False, None),         # h=+70
+
+            # Sector 2: Double-Switchback Gauntlet (Hairpins 1-4) & Snow Shed
+            ( 72.0, -140.0, -7.2, -1, "Todo Hairpin 1 (Left)", True, None),        # h=-70
+            (112.0,    0.0, -6.8,  0, "Highland Chute 1-2", False, None),          # h=-70
+            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 2 (Right)", True, None),       # h=+70
+            (112.0,    0.0, -6.8,  0, "Highland Chute 2-3", False, None),          # h=+70
+            ( 72.0, -140.0, -7.4, -1, "Todo Hairpin 3 (Left)", True, None),        # h=-70
+            (112.0,    0.0, -6.8,  0, "Highland Chute 3-4", False, None),          # h=-70
+            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 4 (Right)", True, None),       # h=+70
+            (108.0,    0.0, -6.6,  0, "Mid-Pass Straight", False, None),           # h=+70
+            ( 86.0,  -70.0, -6.4, -1, "Shed Turn-In Left", False, None),           # h=0
+            (100.0,    0.0, -6.4,  0, "Todo Concrete Snow Shed", False, "snowshed"), # h=0
+            ( 84.0,   58.0, -6.4,  1, "Technical Esses Right", False, None),       # h=+58
+            ( 84.0,  -58.0, -6.4, -1, "Technical Esses Left", False, None),        # h=0
+
+            # Sector 3: Ravine Bridge & Lower Hairpins (5-7) to School Gate Finish
+            (115.0,    0.0, -5.6,  0, "Happogahara Ravine Bridge", False, "bridge"), # h=0
+            ( 86.0,   70.0, -6.6,  1, "Ravine Exit Right", False, None),           # h=+70
+            ( 72.0, -140.0, -7.4, -1, "Todo Hairpin 5 (Left)", True, None),        # h=-70
+            (115.0,    0.0, -6.8,  0, "Ravine Chute 5-6", False, None),            # h=-70
+            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 6 (Right)", True, None),       # h=+70
+            (115.0,    0.0, -6.8,  0, "Ravine Chute 6-7", False, None),            # h=+70
+            ( 72.0, -138.0, -7.2, -1, "Todo Hairpin 7 (Left)", True, None),        # h=-68
+            (110.0,    0.0, -6.2,  0, "Final Forest Chute", False, None),          # h=-68
+            ( 86.0,   68.0, -5.8,  1, "Blind Exit Right", False, None),            # h=0
+            ( 84.0,  -54.0, -5.4, -1, "Final S-Left", False, None),                # h=-54
+            ( 84.0,   54.0, -5.0,  1, "Final S-Right", False, None),               # h=0
+            (165.0,    0.0, -3.4,  0, "School Gate Finish", False, None),          # h=0
+        ],
+    },
+
+    # --------------------------------------------------------------------------
+    # 7. TSUBAKI LINE — FINAL STAGE (箱根 椿線 下坡) — ~4.50 km
+    # --------------------------------------------------------------------------
+    {
+        "id": "tsubaki",
+        "title": "Tsubaki Line Downhill (箱根 椿線 下坡)",
+        "blend_name": "tsubaki_line.blend",
+        "glb_name": "tsubaki_line.glb",
+        "json_name": "track_tsubaki.json",
+        "legacy_json": None,
+        "banner_tex": "tsubaki_banner.png",
+        "road_half_width": 5.3,
+        "gutter_width": 0.72,
+        "gutter_depth": 0.14,
+        "start_z": 310.0,
+        "seed": 2014,
+        "palette": {
+            "cliff": (0.068, 0.080, 0.088, 1.0),
+            "peak": (0.036, 0.048, 0.066, 1.0),
+            "foliage_a": (0.026, 0.068, 0.056, 1.0), # Hakone dark cypress!
+            "foliage_b": (0.044, 0.086, 0.064, 1.0),
+            "lamp_emit": (1.0, 0.80, 0.36, 1.0),     # Warm Hakone amber-gold!
+            "struct_color": (0.24, 0.25, 0.28, 1.0),
+            "sector_emit": (0.98, 0.76, 0.18, 1.0),
+        },
+        "segments": [
+            # Sector 1: Daikanzan Summit Panoramic Descent & Hakone Tunnel 1
+            (145.0,    0.0, -4.6,  0, "Daikanzan Summit Start", False, None),      # h=0
+            (105.0,   52.0, -5.4,  1, "Panoramic Right", False, None),             # h=+52
+            (105.0,  -58.0, -5.8, -1, "Hakone Ridge Left", False, None),           # h=-6
+            (125.0,    0.0, -5.8,  0, "Hakone Mountain Tunnel 1", False, "tunnel"),# h=-6
+            (100.0,   64.0, -6.2,  1, "Cypress Sweeper Right", False, None),       # h=+58
+            (102.0,  -62.0, -6.4, -1, "Final Stage S-Left", False, None),          # h=-4
+            (120.0,    0.0, -6.0,  0, "Tsubaki Gorge Bridge", False, "bridge"),    # h=-4
+            ( 98.0,   74.0, -6.6,  1, "Gorge Exit Right", False, None),            # h=+70
+            (115.0,    0.0, -6.6,  0, "Upper Hairpin Approach", False, None),      # h=+70
+
+            # Sector 2: Mid-Pass Hairpin Chain (1-4) & Hakone Snow Shed
+            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 1 (Left)", True, None),     # h=-70
+            (125.0,    0.0, -6.6,  0, "Hakone Chute 1-2", False, None),            # h=-70
+            ( 76.0,  140.0, -7.2,  1, "Tsubaki Hairpin 2 (Right)", True, None),    # h=+70
+            (125.0,    0.0, -6.6,  0, "Hakone Chute 2-3", False, None),            # h=+70
+            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 3 (Left)", True, None),     # h=-70
+            (125.0,    0.0, -6.6,  0, "Hakone Chute 3-4", False, None),            # h=-70
+            ( 76.0,  138.0, -7.2,  1, "Tsubaki Hairpin 4 (Right)", True, None),    # h=+68
+            (115.0,    0.0, -6.4,  0, "Mid-Stage Straight", False, None),          # h=+68
+            ( 95.0,  -68.0, -6.2, -1, "Shed Approach Left", False, None),          # h=0
+            (105.0,    0.0, -6.0,  0, "Hakone Avalanche Shed", False, "snowshed"), # h=0
+            ( 96.0,  -56.0, -6.2, -1, "Canyon Sweep Left", False, None),           # h=-56
+            ( 98.0,   60.0, -6.2,  1, "Canyon Sweep Right", False, None),          # h=+4
+
+            # Sector 3: Second Tunnel, Final Stage Climax (Hairpins 5-7) & Coastal Bridge
+            (120.0,    0.0, -6.0,  0, "Hakone Mountain Tunnel 2", False, "tunnel"),# h=+4
+            ( 96.0,   66.0, -6.4,  1, "Climax Entry Right", False, None),          # h=+70
+            (110.0,    0.0, -6.6,  0, "Climax Straight", False, None),             # h=+70
+            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 5 (Left)", True, None),     # h=-70
+            (125.0,    0.0, -6.6,  0, "Final Chute 5-6", False, None),             # h=-70
+            ( 76.0,  140.0, -7.2,  1, "Tsubaki Hairpin 6 (Right)", True, None),    # h=+70
+            (125.0,    0.0, -6.6,  0, "Final Chute 6-7", False, None),             # h=+70
+            ( 76.0, -138.0, -7.0, -1, "Tsubaki Hairpin 7 (Left)", True, None),     # h=-68
+            (115.0,    0.0, -6.0,  0, "Sea-Breeze Straight", False, None),         # h=-68
+            ( 95.0,   68.0, -5.6,  1, "Coastal Bridge Entry", False, None),        # h=0
+            (130.0,    0.0, -5.0,  0, "Sagami Valley Bridge", False, "bridge"),    # h=0
+            ( 95.0,  -54.0, -5.0, -1, "Final Stage Left", False, None),            # h=-54
+            ( 98.0,   54.0, -4.6,  1, "Final Stage Right", False, None),           # h=0
+            (110.0,    0.0, -4.2,  0, "Blind Attack Dash", False, None),           # h=0
+            ( 92.0,   40.0, -4.0,  1, "Last Apex Right", False, None),             # h=+40
+            ( 92.0,  -40.0, -3.6, -1, "Last Exit Left", False, None),              # h=0
+            (185.0,    0.0, -3.0,  0, "Yugawara Finish Straight", False, None),    # h=0
         ],
     },
 ]
+
+
+class SpatialGrid2D:
+    """Fast O(1) 2D spatial hash over track centerline samples for clearance checks."""
+    def __init__(self, samples, cell_size=24.0):
+        self.cell_size = cell_size
+        self.cells = {}
+        for k in range(0, len(samples), 2):
+            sp = samples[k]
+            cx = int(math.floor(sp["x"] / cell_size))
+            cy = int(math.floor(sp["y"] / cell_size))
+            self.cells.setdefault((cx, cy), []).append((k, sp["x"], sp["y"], sp["z"]))
+
+    def min_dist_to_other_road(self, px, py, self_idx, ignore_radius=12, search_radius=36.0):
+        cs = self.cell_size
+        cx = int(math.floor(px / cs))
+        cy = int(math.floor(py / cs))
+        r_cells = int(math.ceil(search_radius / cs))
+        best_d2 = search_radius * search_radius
+        best_z = None
+        for ix in range(cx - r_cells, cx + r_cells + 1):
+            for iy in range(cy - r_cells, cy + r_cells + 1):
+                bucket = self.cells.get((ix, iy))
+                if not bucket:
+                    continue
+                for k, sx, sy, sz in bucket:
+                    if abs(k - self_idx) <= ignore_radius:
+                        continue
+                    dx = px - sx
+                    dy = py - sy
+                    d2 = dx * dx + dy * dy
+                    if d2 < best_d2:
+                        best_d2 = d2
+                        best_z = sz
+        if best_z is None:
+            return 1e9, None
+        return math.sqrt(best_d2), best_z
+
+    def is_clear_of_all_roads(self, px, py, min_clearance):
+        cs = self.cell_size
+        cx = int(math.floor(px / cs))
+        cy = int(math.floor(py / cs))
+        r_cells = int(math.ceil(min_clearance / cs))
+        c2 = min_clearance * min_clearance
+        for ix in range(cx - r_cells, cx + r_cells + 1):
+            for iy in range(cy - r_cells, cy + r_cells + 1):
+                bucket = self.cells.get((ix, iy))
+                if not bucket:
+                    continue
+                for _k, sx, sy, _sz in bucket:
+                    dx = px - sx
+                    dy = py - sy
+                    if dx * dx + dy * dy < c2:
+                        return False
+        return True
 
 
 def generate_spline(cfg):
@@ -302,6 +705,25 @@ def generate_spline(cfg):
     return samples
 
 
+def audit_spline_self_clearance(samples, grid, cfg):
+    """Ensure no two non-adjacent road segments come too close or cross each other in 2D."""
+    guardrail_off = cfg["road_half_width"] + cfg["gutter_width"] + 0.45
+    min_req = guardrail_off * 2.0 + 6.0
+    worst_d = 1e9
+    worst_pair = None
+    for i in range(0, len(samples), 2):
+        pt = samples[i]
+        d, _z = grid.min_dist_to_other_road(pt["x"], pt["y"], i, ignore_radius=24, search_radius=min_req + 10.0)
+        if d < worst_d:
+            worst_d = d
+            worst_pair = (i, pt["section"], round(d, 2))
+    if worst_d < min_req:
+        raise RuntimeError(
+            f"Map {cfg['id']} spline self-clearance too tight ({worst_d:.2f}m < {min_req:.2f}m) at {worst_pair}"
+        )
+    print(f"[SPLINE PASS:{cfg['id']}] Length={samples[-1]['s']:.0f}m, min non-adjacent clearance={worst_d:.1f}m (>= {min_req:.1f}m)")
+
+
 def finalize_bm(bm, name, mat, smooth=False):
     mesh = bpy.data.meshes.new(name)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -316,47 +738,17 @@ def finalize_bm(bm, name, mat, smooth=False):
     return obj
 
 
-def min_dist_to_other_road(samples, px, py, self_idx, ignore_radius=12):
-    """Return (min_dist_2d, nearest_road_z) to any road sample outside [self_idx - ignore_radius, self_idx + ignore_radius]."""
-    best_d2 = 1e18
-    best_z = None
-    n = len(samples)
-    for k in range(0, n, 2):
-        if abs(k - self_idx) <= ignore_radius:
-            continue
-        sp = samples[k]
-        dx = px - sp["x"]
-        dy = py - sp["y"]
-        d2 = dx * dx + dy * dy
-        if d2 < best_d2:
-            best_d2 = d2
-            best_z = sp["z"]
-    return math.sqrt(best_d2), best_z
-
-
-def is_clear_of_all_roads(samples, px, py, min_clearance):
-    """Return True iff (px, py) is at least min_clearance away in 2D from EVERY road centerline sample."""
-    c2 = min_clearance * min_clearance
-    for k in range(0, len(samples), 2):
-        sp = samples[k]
-        dx = px - sp["x"]
-        dy = py - sp["y"]
-        if dx * dx + dy * dy < c2:
-            return False
-    return True
-
-
-def build_road_and_terrain(samples, cfg, mats):
+def build_road_and_terrain(samples, grid, cfg, mats):
     rw = cfg["road_half_width"]
     gw = cfg["gutter_width"]
     gd = cfg["gutter_depth"]
     shoulder = 0.95
     guardrail_off = rw + gw + 0.45
 
-    # 1. Asphalt Road Deck
+    # 1. Asphalt Road Deck (6 lateral strips: smooth crown + lean GLB size!)
     bm_road = bmesh.new()
     uv_layer = bm_road.loops.layers.uv.new("UVMap")
-    road_cols = 8
+    road_cols = 6
     rings = []
     for pt in samples:
         ring = []
@@ -411,15 +803,12 @@ def build_road_and_terrain(samples, cfg, mats):
     finalize_bm(bm_gut, "Touge_Drainage_Gutters", mats["concrete"])
 
     # 3. Mountain Cliffs (Inner) & Sweeping Valley Drop-Off (Outer)
-    # CRITICAL:
-    # - Smoothly blend cliff vs valley height along the spline (no sudden 68m vertical wall flips!).
-    # - Limit inner reach on tight hairpins so terrain NEVER folds past the hairpin center onto the opposite lane!
-    # - Clamp EVERY terrain vertex strictly BELOW any nearby switchback road segment (zero road obstructions!).
+    # Guaranteed zero road intrusions via smooth 56m cliff blending, curvature-capped inner reach,
+    # and spatial-hash clearance clamping strictly BELOW any nearby switchback road!
     bm_ter = bmesh.new()
     base_off = rw + gw + shoulder
-
-    # Pre-compute smooth mountain-side blend factor in [-1 (valley), +1 (cliff)] for each side
     n_s = len(samples)
+
     for side in (-1, 1):
         raw_w = []
         for pt in samples:
@@ -429,7 +818,6 @@ def build_road_and_terrain(samples, cfg, mats):
                 raw_w.append(1.0)
             else:
                 raw_w.append(-0.85)
-        # Wide 28-sample (~56m) smoothing window prevents any abrupt vertical cliff seam!
         smooth_w = []
         win = 14
         for i in range(n_s):
@@ -439,16 +827,14 @@ def build_road_and_terrain(samples, cfg, mats):
 
         t_rings = []
         for i, pt in enumerate(samples):
-            w = smooth_w[i]  # -1..+1
+            w = smooth_w[i]
             is_bridge = (pt["structure"] == "bridge")
             n1 = math.sin(i * 0.21 + side * 2.0) * 1.1
             n2 = math.cos(i * 0.13 - side * 1.4) * 1.8
 
-            # When on the INSIDE of a curve (kappa * side > 0), cap lateral reach well inside the turning radius R = 1/|kappa|
-            # so terrain triangles NEVER cross the center of a hairpin into the opposite leg!
             inside_curv = max(0.0, pt["kappa"] * side)
             if inside_curv > 0.008:
-                max_lat_span = max(3.5, min(32.0, 0.58 / inside_curv - base_off))
+                max_lat_span = max(3.5, min(32.0, 0.56 / inside_curv - base_off))
             else:
                 max_lat_span = 36.0
 
@@ -456,7 +842,6 @@ def build_road_and_terrain(samples, cfg, mats):
                 spans = [0.0, 2.0, 9.0, 20.0, 34.0]
                 dzs = [-0.35, -11.0, -19.0 + n2 * 0.4, -27.0 + n2, -36.0 + n1]
             else:
-                # Smoothly interpolate between valley drop-off (w=-1) and mountain cliff (w=+1)
                 t_cliff = max(0.0, min(1.0, (w + 1.0) * 0.5))
                 spans = [
                     0.0,
@@ -465,7 +850,6 @@ def build_road_and_terrain(samples, cfg, mats):
                     min(19.0, max_lat_span * 0.68),
                     max_lat_span,
                 ]
-                # Blend heights smoothly: outer valley slopes down, inner cliff rises gently
                 dz_val = [0.04, -2.2 + n1 * 0.2, -9.5 + n2 * 0.5, -20.0 + n1, -32.0 + n2]
                 dz_clf = [0.04, 2.6 + n1 * 0.3, 8.2 + n2 * 0.6, 15.0 + n1, 21.0 + n2]
                 dzs = [dv * (1.0 - t_cliff) + dc * t_cliff for dv, dc in zip(dz_val, dz_clf)]
@@ -473,16 +857,15 @@ def build_road_and_terrain(samples, cfg, mats):
             ring_verts = []
             for j, (sp_off, dz) in enumerate(zip(spans, dzs)):
                 p3 = sample_point(pt, side * (base_off + sp_off), dz)
-                # Global clearance guard: if this terrain vertex is near ANY other road section (e.g. adjacent switchback),
-                # push it cleanly BELOW that road so no cliff can EVER poke through or block any lane!
                 if j > 0:
-                    d_other, other_z = min_dist_to_other_road(samples, p3.x, p3.y, i, ignore_radius=10)
-                    safe_r = guardrail_off + 6.5
+                    safe_r = guardrail_off + 7.5
+                    d_other, other_z = grid.min_dist_to_other_road(
+                        p3.x, p3.y, i, ignore_radius=10, search_radius=safe_r + 2.0
+                    )
                     if other_z is not None and d_other < safe_r:
-                        # Smoothly push below other road's elevation
-                        max_allowed_z = other_z - 3.2
-                        if d_other > guardrail_off + 2.0:
-                            blend = (d_other - (guardrail_off + 2.0)) / 4.5
+                        max_allowed_z = other_z - 3.4
+                        if d_other > guardrail_off + 2.2:
+                            blend = (d_other - (guardrail_off + 2.2)) / 5.3
                             max_allowed_z = max_allowed_z * (1.0 - blend) + p3.z * blend
                         if p3.z > max_allowed_z:
                             p3.z = max_allowed_z
@@ -501,7 +884,7 @@ def build_road_and_terrain(samples, cfg, mats):
                     pass
     finalize_bm(bm_ter, "Touge_Mountain_Terrain", mats["cliff"], smooth=True)
 
-    # 4. W-Beam Japanese Guardrails + Steel Posts
+    # 4. W-Beam Japanese Guardrails + Steel Posts (clean 5-pt profile for fast loading)
     bm_rail = bmesh.new()
     bm_post = bmesh.new()
     for side in (-1, 1):
@@ -509,9 +892,7 @@ def build_road_and_terrain(samples, cfg, mats):
         for pt in samples:
             prof = [
                 (side * guardrail_off, 0.44),
-                (side * (guardrail_off - side * 0.06), 0.56),
-                (side * guardrail_off, 0.68),
-                (side * (guardrail_off - side * 0.06), 0.80),
+                (side * (guardrail_off - side * 0.06), 0.67),
                 (side * guardrail_off, 0.90),
                 (side * (guardrail_off + side * 0.08), 0.90),
                 (side * (guardrail_off + side * 0.08), 0.44),
@@ -527,7 +908,7 @@ def build_road_and_terrain(samples, cfg, mats):
                 except ValueError:
                     pass
 
-        for i in range(0, len(samples), 2):
+        for i in range(0, len(samples), 3):
             pt = samples[i]
             p = sample_point(pt, side * (guardrail_off + side * 0.09), 0.42)
             mat_p = Matrix.Translation(p) @ Matrix.Rotation(-pt["heading"], 4, "Z") @ Matrix.Diagonal((0.10, 0.10, 0.90, 1.0))
@@ -537,7 +918,7 @@ def build_road_and_terrain(samples, cfg, mats):
     finalize_bm(bm_post, "Touge_GuardrailPosts", mats["post_steel"])
 
 
-def build_structures_and_props(samples, cfg, mats):
+def build_structures_and_props(samples, grid, cfg, mats):
     rw = cfg["road_half_width"]
     gw = cfg["gutter_width"]
     guardrail_off = rw + gw + 0.45
@@ -554,10 +935,26 @@ def build_structures_and_props(samples, cfg, mats):
     bm_tunnel_wall = bmesh.new()
     bm_tunnel_light = bmesh.new()
     bm_city_lights = bmesh.new()
+    bm_peaks = bmesh.new()
     bm_accent_red = bmesh.new()
     bm_accent_white = bmesh.new()
+    bm_sector_led = bmesh.new()
+    bm_mirror_rim = bmesh.new()
+    bm_mirror_glass = bmesh.new()
 
     rng = random.Random(cfg["seed"] + 101)
+    n_samples = len(samples)
+
+    # Sector 2 & Sector 3 overhead timing arches (at 33% and 66% of the stage!)
+    sector_indices = set()
+    for frac in (0.33, 0.66):
+        s_idx = int(n_samples * frac)
+        # Shift slightly to avoid landing inside a tunnel/snowshed/bridge
+        for offset in range(0, 45):
+            cand = min(n_samples - 30, s_idx + offset)
+            if samples[cand]["structure"] is None and not samples[cand]["is_hairpin"]:
+                sector_indices.add(cand)
+                break
 
     for i, pt in enumerate(samples):
         h = pt["heading"]
@@ -568,8 +965,7 @@ def build_structures_and_props(samples, cfg, mats):
         # A. Iconic Japanese Touge Structures: Tunnel / Snow-Shed / Truss Bridge
         # ------------------------------------------------------------------
         if struct == "tunnel":
-            # Full arched concrete tunnel ring every 2m (walls + roof!)
-            if i < len(samples) - 1 and samples[i + 1]["structure"] == "tunnel":
+            if i < n_samples - 1 and samples[i + 1]["structure"] == "tunnel":
                 pt_n = samples[i + 1]
                 arch_pts = [
                     (-guardrail_off - 0.2, -0.2),
@@ -584,14 +980,11 @@ def build_structures_and_props(samples, cfg, mats):
                 v_nxt = [bm_tunnel_wall.verts.new(sample_point(pt_n, lat, dz)) for lat, dz in arch_pts]
                 for k in range(len(arch_pts) - 1):
                     try:
-                        # Inward-facing tunnel interior wall
                         bm_tunnel_wall.faces.new((v_cur[k + 1], v_cur[k], v_nxt[k], v_nxt[k + 1]))
-                        # Outward-facing shell
                         bm_tunnel_wall.faces.new((v_cur[k], v_cur[k + 1], v_nxt[k + 1], v_nxt[k]))
                     except ValueError:
                         pass
-            # Overhead bright tunnel strip lights every 12m
-            if i % 6 == 0:
+            if i % 7 == 0:
                 lp = sample_point(pt, 0.0, 5.75)
                 bmesh.ops.create_cube(
                     bm_tunnel_light,
@@ -606,8 +999,7 @@ def build_structures_and_props(samples, cfg, mats):
                 })
 
         elif struct == "snowshed":
-            # Open-sided Japanese avalanche gallery: cliffside wall + concrete roof + valley-side pillars!
-            if i < len(samples) - 1 and samples[i + 1]["structure"] == "snowshed":
+            if i < n_samples - 1 and samples[i + 1]["structure"] == "snowshed":
                 pt_n = samples[i + 1]
                 roof_pts = [
                     (-guardrail_off - 0.3, -0.2),
@@ -622,14 +1014,14 @@ def build_structures_and_props(samples, cfg, mats):
                         bm_tunnel_wall.faces.new((v_cur[k], v_cur[k + 1], v_nxt[k + 1], v_nxt[k]))
                     except ValueError:
                         pass
-            if i % 4 == 0:
+            if i % 5 == 0:
                 pil = sample_point(pt, guardrail_off + 0.35, 2.4)
                 bmesh.ops.create_cube(
                     bm_tunnel_wall,
                     size=1.0,
                     matrix=Matrix.Translation(pil) @ rot_z @ Matrix.Diagonal((0.45, 0.45, 5.0, 1.0)),
                 )
-            if i % 6 == 0:
+            if i % 7 == 0:
                 lp = sample_point(pt, 0.0, 4.95)
                 bmesh.ops.create_cube(
                     bm_tunnel_light,
@@ -644,7 +1036,6 @@ def build_structures_and_props(samples, cfg, mats):
                 })
 
         elif struct == "bridge":
-            # Japanese Steel Truss Bridge Overpass (vertical girders + overhead cross-bracing!)
             if i % 5 == 0:
                 for side in (-1, 1):
                     col = sample_point(pt, side * (guardrail_off + 0.45), 3.1)
@@ -659,7 +1050,7 @@ def build_structures_and_props(samples, cfg, mats):
                     size=1.0,
                     matrix=Matrix.Translation(beam) @ rot_z @ Matrix.Diagonal(((guardrail_off + 0.65) * 2.0, 0.36, 0.42, 1.0)),
                 )
-            if i < len(samples) - 1 and samples[i + 1]["structure"] == "bridge":
+            if i < n_samples - 1 and samples[i + 1]["structure"] == "bridge":
                 pt_n = samples[i + 1]
                 for side in (-1, 1):
                     p0 = sample_point(pt, side * (guardrail_off + 0.45), 6.0)
@@ -671,7 +1062,7 @@ def build_structures_and_props(samples, cfg, mats):
                         size=1.0,
                         matrix=Matrix.Translation(mid) @ rot_z @ Matrix.Diagonal((0.32, seg_l + 0.08, 0.36, 1.0)),
                     )
-            if i % 8 == 0:
+            if i % 9 == 0:
                 lp = sample_point(pt, 0.0, 5.65)
                 bmesh.ops.create_cube(
                     bm_bulbs,
@@ -689,8 +1080,8 @@ def build_structures_and_props(samples, cfg, mats):
         # B. Streetlamps (outside tunnels/snowsheds/bridges)
         # ------------------------------------------------------------------
         if struct is None:
-            step_mod = 8 if pt["is_hairpin"] else 18
-            if i > 2 and i < len(samples) - 3 and (i % step_mod == 0):
+            step_mod = 10 if pt["is_hairpin"] else 22
+            if i > 2 and i < n_samples - 3 and (i % step_mod == 0):
                 side = -1 if pt["kappa"] >= 0 else 1
                 base = sample_point(pt, side * (guardrail_off + 0.55), 0.0)
                 pole_h = 6.3
@@ -720,9 +1111,9 @@ def build_structures_and_props(samples, cfg, mats):
                 })
 
         # ------------------------------------------------------------------
-        # C. Crisp UV-Mapped Yellow/Black Chevron Hairpin Warning Signs!
+        # C. Crisp UV-Mapped Yellow/Black Chevron Hairpin Warning Signs + Convex Touge Mirrors!
         # ------------------------------------------------------------------
-        if struct is None and abs(pt["kappa"]) > 0.015 and (i % 4 == 0):
+        if struct is None and abs(pt["kappa"]) > 0.015 and (i % 5 == 0):
             out_side = -1 if pt["kappa"] > 0 else 1
             s_base = sample_point(pt, out_side * (guardrail_off + 0.42), 0.0)
             bmesh.ops.create_cube(
@@ -730,11 +1121,9 @@ def build_structures_and_props(samples, cfg, mats):
                 size=1.0,
                 matrix=Matrix.Translation(s_base + Vector((0, 0, 0.90))) @ Matrix.Diagonal((0.08, 0.08, 1.8, 1.0)),
             )
-            # Quad facing oncoming driver with crisp chevron arrow UV (flipped for left vs right turn!)
             c = s_base + Vector((0, 0, 1.55))
             r_vec = Vector((pt["rx"], pt["ry"], 0.0))
             f_vec = Vector((pt["fx"], pt["fy"], 0.0))
-            # Slightly angled toward oncoming lane
             ang = 0.28 if out_side == -1 else -0.28
             rx2 = r_vec * math.cos(ang) + f_vec * math.sin(ang)
             hw = 0.44
@@ -744,17 +1133,49 @@ def build_structures_and_props(samples, cfg, mats):
             v3 = bm_signs.verts.new(c - rx2 * hw + Vector((0, 0, hw)))
             try:
                 f = bm_signs.faces.new((v0, v1, v2, v3))
-                # Flip U horizontally when turning left so arrow always points INTO the corner!
                 uvs = [(0, 0), (1, 0), (1, 1), (0, 1)] if pt["kappa"] > 0 else [(1, 0), (0, 0), (0, 1), (1, 1)]
                 for lp, uv in zip(f.loops, uvs):
                     lp[uv_signs].uv = uv
             except ValueError:
                 pass
 
+        # Iconic Japanese Orange-Rimmed Convex Road Mirror (道路反射鏡) on Hairpin Outer Entry!
+        if struct is None and pt["is_hairpin"] and (i % 17 == 6):
+            out_side = -1 if pt["kappa"] > 0 else 1
+            m_base = sample_point(pt, out_side * (guardrail_off + 0.65), 0.0)
+            if grid.is_clear_of_all_roads(m_base.x, m_base.y, guardrail_off + 0.35):
+                bmesh.ops.create_cube(
+                    bm_poles,
+                    size=1.0,
+                    matrix=Matrix.Translation(m_base + Vector((0, 0, 1.65))) @ Matrix.Diagonal((0.09, 0.09, 3.3, 1.0)),
+                )
+                m_head = m_base + Vector((0, 0, 3.25))
+                m_rot = rot_z @ Matrix.Rotation(math.radians(90), 4, "X")
+                bmesh.ops.create_cone(
+                    bm_mirror_rim,
+                    cap_ends=True,
+                    cap_tris=False,
+                    segments=10,
+                    radius1=0.46,
+                    radius2=0.46,
+                    depth=0.14,
+                    matrix=Matrix.Translation(m_head) @ m_rot,
+                )
+                bmesh.ops.create_cone(
+                    bm_mirror_glass,
+                    cap_ends=True,
+                    cap_tris=False,
+                    segments=10,
+                    radius1=0.38,
+                    radius2=0.38,
+                    depth=0.16,
+                    matrix=Matrix.Translation(m_head) @ m_rot,
+                )
+
         # ------------------------------------------------------------------
-        # D. Roadside Reflective Cat's-Eye Bollards on Curve Exits & Edges
+        # D. Roadside Reflective Cat's-Eye Bollards + Sector Checkpoints + Mid-Stage Vending Laybys
         # ------------------------------------------------------------------
-        if struct is None and i % 7 == 0:
+        if struct is None and i % 9 == 0:
             for side in (-1, 1):
                 bp = sample_point(pt, side * (guardrail_off - side * 0.08), 0.98)
                 bmesh.ops.create_cube(
@@ -763,18 +1184,65 @@ def build_structures_and_props(samples, cfg, mats):
                     matrix=Matrix.Translation(bp) @ rot_z @ Matrix.Diagonal((0.09, 0.09, 0.16, 1.0)),
                 )
 
+        # Mid-stage Sector Timing Arch (at 33% and 66% of the stage!)
+        if i in sector_indices:
+            span = rw + gw + 1.15
+            for side in (-1, 1):
+                p = sample_point(pt, side * span, 2.8)
+                bmesh.ops.create_cube(
+                    bm_poles,
+                    size=1.0,
+                    matrix=Matrix.Translation(p) @ rot_z @ Matrix.Diagonal((0.32, 0.32, 5.6, 1.0)),
+                )
+            top_c = sample_point(pt, 0.0, 5.45)
+            bmesh.ops.create_cube(
+                bm_poles,
+                size=1.0,
+                matrix=Matrix.Translation(top_c) @ rot_z @ Matrix.Diagonal((span * 2.0 + 0.5, 0.38, 0.42, 1.0)),
+            )
+            led_c = sample_point(pt, 0.0, 5.15)
+            bmesh.ops.create_cube(
+                bm_sector_led,
+                size=1.0,
+                matrix=Matrix.Translation(led_c) @ rot_z @ Matrix.Diagonal((span * 1.75, 0.18, 0.22, 1.0)),
+            )
+
+        # Classic Initial D Mid-Mountain Vending Machine Layby / Bus Stop (every ~900m on straightaways!)
+        if struct is None and not pt["is_hairpin"] and abs(pt["kappa"]) < 0.004 and i > 80 and i < n_samples - 80 and (i % 440 == 200):
+            side = 1 if (i // 440) % 2 == 0 else -1
+            vm_pos = sample_point(pt, side * (guardrail_off + 2.3), 1.05)
+            if grid.is_clear_of_all_roads(vm_pos.x, vm_pos.y, guardrail_off + 1.8):
+                # Glowing Japanese vending machine + shelter roof
+                bmesh.ops.create_cube(
+                    bm_accent_white,
+                    size=1.0,
+                    matrix=Matrix.Translation(vm_pos) @ rot_z @ Matrix.Diagonal((1.15, 2.3, 2.1, 1.0)),
+                )
+                vm_top = sample_point(pt, side * (guardrail_off + 2.3), 2.32)
+                bmesh.ops.create_cube(
+                    bm_accent_red,
+                    size=1.0,
+                    matrix=Matrix.Translation(vm_top) @ rot_z @ Matrix.Diagonal((1.6, 3.2, 0.28, 1.0)),
+                )
+                sh_pos = sample_point(pt, side * (guardrail_off + 2.3), 1.1) + Vector((pt["fx"] * 3.2, pt["fy"] * 3.2, 0.0))
+                if grid.is_clear_of_all_roads(sh_pos.x, sh_pos.y, guardrail_off + 1.8):
+                    bmesh.ops.create_cube(
+                        bm_poles,
+                        size=1.0,
+                        matrix=Matrix.Translation(sh_pos) @ rot_z @ Matrix.Diagonal((1.4, 3.0, 2.2, 1.0)),
+                    )
+
         # ------------------------------------------------------------------
         # E. Lush Multi-Tone Cedar / Pine / Autumn Maple Forest (strictly clear of ALL roads!)
         # ------------------------------------------------------------------
-        if struct is None and i % 3 == 0:
+        if struct is None and i % 4 == 0:
             for side in (-1, 1):
                 if rng.random() < 0.72:
-                    dist = guardrail_off + rng.uniform(3.8, 13.5)
+                    dist = guardrail_off + rng.uniform(4.2, 14.5)
                     is_inner = (pt["gutter"] == side) or (pt["kappa"] * side > 0.005)
-                    dz = rng.uniform(1.6, 4.8) if is_inner else rng.uniform(-5.5, -1.2)
+                    dz = rng.uniform(1.6, 5.0) if is_inner else rng.uniform(-5.5, -1.2)
                     t_base = sample_point(pt, side * dist, dz)
-                    # Guarantee tree trunk & canopy NEVER encroach on any road or switchback!
-                    if not is_clear_of_all_roads(samples, t_base.x, t_base.y, guardrail_off + 3.2):
+                    if not grid.is_clear_of_all_roads(t_base.x, t_base.y, guardrail_off + 3.4):
                         continue
                     t_h = rng.uniform(6.5, 14.5)
                     t_r = rng.uniform(1.7, 3.0)
@@ -782,7 +1250,7 @@ def build_structures_and_props(samples, cfg, mats):
                         bm_trunks,
                         cap_ends=True,
                         cap_tris=False,
-                        segments=6,
+                        segments=5,
                         radius1=0.28,
                         radius2=0.13,
                         depth=t_h * 0.45,
@@ -794,7 +1262,7 @@ def build_structures_and_props(samples, cfg, mats):
                             target_fol,
                             cap_ends=True,
                             cap_tris=False,
-                            segments=7,
+                            segments=6,
                             radius1=t_r * r_f,
                             radius2=0.08,
                             depth=t_h * h_f,
@@ -802,42 +1270,61 @@ def build_structures_and_props(samples, cfg, mats):
                         )
 
         # ------------------------------------------------------------------
-        # F. Distant Glowing Mountain Valley Town Lights (strictly clear of ALL roads!)
+        # F. Distant Mountain Range Silhouette Peaks + Glowing Valley City Lights!
         # ------------------------------------------------------------------
-        if i % 10 == 0:
+        if i % 14 == 0:
             valley_side = 1 if pt["kappa"] <= 0 else -1
             for _ in range(3):
-                v_dist = rng.uniform(55.0, 145.0)
-                v_dz = rng.uniform(-58.0, -24.0)
+                v_dist = rng.uniform(65.0, 165.0)
+                v_dz = rng.uniform(-62.0, -24.0)
                 cl = sample_point(pt, valley_side * v_dist, v_dz)
-                if not is_clear_of_all_roads(samples, cl.x, cl.y, guardrail_off + 12.0):
+                if not grid.is_clear_of_all_roads(cl.x, cl.y, guardrail_off + 16.0):
                     continue
                 bmesh.ops.create_cube(
                     bm_city_lights,
                     size=1.0,
-                    matrix=Matrix.Translation(cl) @ Matrix.Diagonal((rng.uniform(0.6, 1.6), rng.uniform(0.6, 1.6), rng.uniform(0.6, 1.4), 1.0)),
+                    matrix=Matrix.Translation(cl) @ Matrix.Diagonal((rng.uniform(0.7, 1.7), rng.uniform(0.7, 1.7), rng.uniform(0.6, 1.4), 1.0)),
+                )
+
+        if i % 75 == 20:
+            for side in (-1, 1):
+                p_dist = rng.uniform(145.0, 260.0)
+                p_h = rng.uniform(95.0, 195.0)
+                p_r = rng.uniform(75.0, 130.0)
+                pk = sample_point(pt, side * p_dist, -35.0)
+                if not grid.is_clear_of_all_roads(pk.x, pk.y, p_r + guardrail_off + 20.0):
+                    continue
+                bmesh.ops.create_cone(
+                    bm_peaks,
+                    cap_ends=False,
+                    cap_tris=False,
+                    segments=7,
+                    radius1=p_r,
+                    radius2=3.0,
+                    depth=p_h,
+                    matrix=Matrix.Translation(pk + Vector((0, 0, p_h * 0.4))),
                 )
 
     # ------------------------------------------------------------------
-    # G. Start Staging Bay (Japanese Vending Machine Glow + Spectator Cones + Checkered Start/Finish Stripes!)
+    # G. Start & Finish Staging Plazas (Vending Booths + Cones + Checkered Bars!)
     # ------------------------------------------------------------------
-    pt_start = samples[5]
-    rot_start = Matrix.Rotation(-pt_start["heading"], 4, "Z")
-    # Glowing Japanese vending machine booth beside start straight (+right)
-    vm_pos = sample_point(pt_start, guardrail_off + 2.0, 1.05)
-    bmesh.ops.create_cube(
-        bm_accent_white,
-        size=1.0,
-        matrix=Matrix.Translation(vm_pos) @ rot_start @ Matrix.Diagonal((1.1, 2.2, 2.1, 1.0)),
-    )
-    vm_top = sample_point(pt_start, guardrail_off + 2.0, 2.25)
-    bmesh.ops.create_cube(
-        bm_accent_red,
-        size=1.0,
-        matrix=Matrix.Translation(vm_top) @ rot_start @ Matrix.Diagonal((1.2, 2.4, 0.32, 1.0)),
-    )
-    # Roadside racing cones lining the start bay
-    for c_idx in range(3, 14, 2):
+    for plaza_idx in (5, n_samples - 22):
+        pt_p = samples[plaza_idx]
+        rot_p = Matrix.Rotation(-pt_p["heading"], 4, "Z")
+        vm_pos = sample_point(pt_p, guardrail_off + 2.0, 1.05)
+        bmesh.ops.create_cube(
+            bm_accent_white,
+            size=1.0,
+            matrix=Matrix.Translation(vm_pos) @ rot_p @ Matrix.Diagonal((1.1, 2.2, 2.1, 1.0)),
+        )
+        vm_top = sample_point(pt_p, guardrail_off + 2.0, 2.25)
+        bmesh.ops.create_cube(
+            bm_accent_red,
+            size=1.0,
+            matrix=Matrix.Translation(vm_top) @ rot_p @ Matrix.Diagonal((1.2, 2.4, 0.32, 1.0)),
+        )
+
+    for c_idx in list(range(3, 14, 2)) + list(range(n_samples - 24, n_samples - 12, 2)):
         cp = samples[c_idx]
         for side in (-1, 1):
             cone_p = sample_point(cp, side * (rw + 0.35), 0.28)
@@ -852,8 +1339,7 @@ def build_structures_and_props(samples, cfg, mats):
                 matrix=Matrix.Translation(cone_p),
             )
 
-    # Painted Start & Finish Tarmac Bars
-    for bar_idx in (8, len(samples) - 18):
+    for bar_idx in (8, n_samples - 18):
         bp = samples[bar_idx]
         rot_b = Matrix.Rotation(-bp["heading"], 4, "Z")
         for seg in range(-4, 5):
@@ -884,12 +1370,28 @@ def build_structures_and_props(samples, cfg, mats):
         finalize_bm(bm_tunnel_light, "Touge_TunnelLights", mats["tunnel_light"])
     else:
         bm_tunnel_light.free()
+    if len(bm_peaks.verts) > 0:
+        finalize_bm(bm_peaks, "Touge_MountainPeaks", mats["peak"])
+    else:
+        bm_peaks.free()
+    if len(bm_sector_led.verts) > 0:
+        finalize_bm(bm_sector_led, "Touge_SectorLEDs", mats["sector_led"])
+    else:
+        bm_sector_led.free()
+    if len(bm_mirror_rim.verts) > 0:
+        finalize_bm(bm_mirror_rim, "Touge_MirrorRims", mats["mirror_rim"])
+    else:
+        bm_mirror_rim.free()
+    if len(bm_mirror_glass.verts) > 0:
+        finalize_bm(bm_mirror_glass, "Touge_MirrorGlass", mats["mirror_glass"])
+    else:
+        bm_mirror_glass.free()
     finalize_bm(bm_city_lights, "Touge_ValleyCityLights", mats["city_glow"])
     finalize_bm(bm_accent_red, "Touge_RedAccents", mats["accent_red"])
     finalize_bm(bm_accent_white, "Touge_WhiteAccents", mats["accent_white"])
 
     # H. Start & Finish Overhead Stage Gantries
-    for label, idx in (("Start_Gantry", 8), ("Finish_Gantry", len(samples) - 18)):
+    for label, idx in (("Start_Gantry", 8), ("Finish_Gantry", n_samples - 18)):
         pt = samples[idx]
         rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
         bm_g = bmesh.new()
@@ -972,12 +1474,19 @@ def export_track_json(samples, cfg, lamp_positions):
 
 def audit_road_clearance(samples, cfg):
     """
-    Exact 3D BVH raycast audit along the entire road corridor (left lane, center, right lane at car height 0.5m..2.5m)
-    against terrain & trees to guarantee ZERO cliffs/walls/trees EVER block or intrude onto the drivable road!
+    Exact 3D BVH raycast audit along the entire road corridor (left lane, center, right lane at car height 0.65m & 1.85m)
+    against terrain, peaks, trees, and structures to guarantee ZERO obstructions EVER block the drivable road!
     """
     from mathutils.bvhtree import BVHTree
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    check_names = {"Touge_Mountain_Terrain", "Touge_TreeTrunks", "Touge_TreeFoliageA", "Touge_TreeFoliageB"}
+    check_names = {
+        "Touge_Mountain_Terrain",
+        "Touge_MountainPeaks",
+        "Touge_TreeTrunks",
+        "Touge_TreeFoliageA",
+        "Touge_TreeFoliageB",
+        "Touge_MirrorRims",
+    }
     bvhs = []
     for obj in bpy.data.objects:
         if obj.name in check_names and obj.type == "MESH":
@@ -1020,6 +1529,7 @@ def build_map(cfg):
         "asphalt": make_material("Mat_TougeAsphalt", color=(0.14, 0.145, 0.16, 1.0), roughness=0.78, image_path=asphalt_tex),
         "concrete": make_material("Mat_GutterConcrete", color=(0.26, 0.27, 0.28, 1.0), roughness=0.88),
         "cliff": make_material("Mat_MountainCliff", color=pal["cliff"], roughness=0.95),
+        "peak": make_material("Mat_MountainPeak", color=pal["peak"], roughness=0.96),
         "guardrail": make_material("Mat_Guardrail", color=(0.76, 0.78, 0.80, 1.0), metallic=0.65, roughness=0.38),
         "post_steel": make_material("Mat_PostSteel", color=(0.25, 0.27, 0.30, 1.0), metallic=0.75, roughness=0.45),
         "sodium_lamp": make_material("Mat_SodiumLamp", color=(1.0, 0.88, 0.65, 1.0), roughness=0.2, emission=pal["lamp_emit"], emission_strength=8.5),
@@ -1033,12 +1543,17 @@ def build_map(cfg):
         "city_glow": make_material("Mat_CityGlow", color=(1.0, 0.85, 0.55, 1.0), roughness=0.2, emission=(1.0, 0.78, 0.40, 1.0), emission_strength=6.5),
         "accent_red": make_material("Mat_AccentRed", color=(0.88, 0.14, 0.14, 1.0), roughness=0.35, emission=(0.85, 0.12, 0.12, 1.0), emission_strength=1.2),
         "accent_white": make_material("Mat_AccentWhite", color=(0.92, 0.94, 0.96, 1.0), roughness=0.35, emission=(0.82, 0.90, 1.0, 1.0), emission_strength=1.4),
+        "sector_led": make_material("Mat_SectorLED", color=(1.0, 0.92, 0.82, 1.0), roughness=0.2, emission=pal["sector_emit"], emission_strength=7.5),
+        "mirror_rim": make_material("Mat_MirrorRim", color=(0.95, 0.42, 0.08, 1.0), roughness=0.35, emission=(0.95, 0.36, 0.05, 1.0), emission_strength=0.6),
+        "mirror_glass": make_material("Mat_MirrorGlass", color=(0.88, 0.94, 1.0, 1.0), metallic=0.95, roughness=0.06),
         "stage_banner": make_material("Mat_StageBanner", color=(1, 1, 1, 1), roughness=0.3, emission=(0.95, 0.92, 0.88, 1.0), emission_strength=0.5, image_path=banner_tex),
     }
 
     samples = generate_spline(cfg)
-    build_road_and_terrain(samples, cfg, mats)
-    lamp_positions = build_structures_and_props(samples, cfg, mats)
+    grid = SpatialGrid2D(samples, cell_size=24.0)
+    audit_spline_self_clearance(samples, grid, cfg)
+    build_road_and_terrain(samples, grid, cfg, mats)
+    lamp_positions = build_structures_and_props(samples, grid, cfg, mats)
     hits = audit_road_clearance(samples, cfg)
     if hits:
         raise RuntimeError(f"Map {cfg['id']} has {len(hits)} road obstructions! First: {hits[:3]}")

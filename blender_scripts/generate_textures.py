@@ -173,20 +173,48 @@ if __name__ == "__main__":
         fp,
         "akina_banner.png",
         "秋名山 下坡",
-        "MT. AKINA DOWNHILL  •  5 HAIRPINS",
+        "MT. AKINA DOWNHILL  •  4.1 KM  •  5 HAIRPINS",
         (210, 28, 36, 255),
     )
     make_banner_texture(
         fp,
         "irohazaka_banner.png",
         "伊呂波坂 下坡",
-        "IROHAZAKA PASS  •  7 CLIFF HAIRPINS",
+        "IROHAZAKA PASS  •  3.8 KM  •  10 CLIFF HAIRPINS",
         (235, 128, 24, 255),
     )
     make_banner_texture(
         fp,
         "myogi_banner.png",
         "妙義山 夜間峠道",
-        "MT. MYOGI NIGHTKIDS  •  HIGH-SPEED TOUGE",
+        "MT. MYOGI NIGHTKIDS  •  4.4 KM  •  HIGH-SPEED",
         (56, 168, 245, 255),
+    )
+    make_banner_texture(
+        fp,
+        "akagi_banner.png",
+        "赤城山 下坡",
+        "MT. AKAGI REDSUNS  •  4.2 KM  •  TECHNICAL",
+        (220, 48, 72, 255),
+    )
+    make_banner_texture(
+        fp,
+        "usui_banner.png",
+        "碓冰峠 C-121",
+        "USUI PASS IMPACT BLUE  •  4.0 KM  •  CORNER C-121",
+        (45, 198, 218, 255),
+    )
+    make_banner_texture(
+        fp,
+        "happogahara_banner.png",
+        "八方原 峠道",
+        "HAPPOGAHARA TODO SCHOOL  •  3.9 KM  •  SWITCHBACKS",
+        (154, 96, 248, 255),
+    )
+    make_banner_texture(
+        fp,
+        "tsubaki_banner.png",
+        "箱根 椿線 下坡",
+        "TSUBAKI LINE FINAL STAGE  •  4.5 KM  •  HAKONE",
+        (242, 184, 36, 255),
     )
