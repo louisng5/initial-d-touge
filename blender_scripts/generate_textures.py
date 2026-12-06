@@ -177,48 +177,287 @@ def make_highway_asphalt():
 
 def make_hk_lungcheung_asphalt():
     """
-    Seamless 3-lane Hong Kong Lung Cheung Road (龍翔道 Route 7) asphalt texture:
-    3 crisp HK expressway lanes with 2 dashed white lane dividers and white edge shoulder lines.
+    Authentic sunlit Hong Kong Lung Cheung Road (龍翔道 Route 7) 3-lane carriageway texture:
+    Matches real HK Street View: medium-light sunlit concrete-grey asphalt (not pitch black!),
+    iconic HK DOUBLE YELLOW no-stopping lines along left kerb, crisp dashed white lane lines,
+    solid white right fast-lane edge line, and white HK directional lane arrows!
     """
     out = os.path.join(TEX_DIR, "hk_lungcheung_asphalt.png")
     w, h = 1024, 1024
     rng = random.Random(700)
-    img = Image.new("RGB", (w, h), (36, 38, 42))
+    # Real HK sunlit tarmac is warm medium-light slate grey (~108..126 RGB)!
+    img = Image.new("RGB", (w, h), (112, 114, 118))
     px = img.load()
 
     for y in range(h):
         for x in range(w):
             u = x / w
-            # 3 polished wheel-wear lane centers at 0.19, 0.50, 0.81
+            # 3 subtle tire-wear bands along lane centers (0.19, 0.50, 0.81)
             darken = 0
             for lc in (0.19, 0.50, 0.81):
                 d = abs(u - lc)
-                if d < 0.10:
-                    darken -= int(6 * (1.0 - d / 0.10))
-            n = rng.randint(-8, 8)
-            base = 42 + darken + n
+                if d < 0.11:
+                    darken -= int(11 * (1.0 - d / 0.11))
+            n = rng.randint(-9, 9)
+            base = 116 + darken + n
             px[x, y] = (
-                max(15, min(88, base)),
-                max(15, min(90, base + 1)),
-                max(17, min(94, base + 3)),
+                max(62, min(156, base)),
+                max(62, min(156, base + 1)),
+                max(64, min(160, base + 2)),
             )
 
     draw = ImageDraw.Draw(img)
-    # Crisp white outer edge lines (HK expressway hard-shoulder markings)
-    edge_l = int(w * 0.042)
-    edge_r = int(w * 0.958)
-    draw.rectangle([edge_l - 7, 0, edge_l + 7, h], fill=(224, 226, 228))
-    draw.rectangle([edge_r - 7, 0, edge_r + 7, h], fill=(224, 226, 228))
 
-    # 2 crisp dashed white lane dividers (authentic 3-lane Lung Cheung Road!)
-    for frac in (0.345, 0.655):
+    # Subtle asphalt expansion joints & patch seams
+    for sy in (256, 768):
+        draw.line([(0, sy), (w, sy)], fill=(86, 88, 92), width=2)
+
+    # Iconic HK DOUBLE YELLOW no-stopping lines on LEFT kerbside (since HK drives on the LEFT!)
+    yl1 = int(w * 0.032)
+    yl2 = int(w * 0.052)
+    draw.rectangle([yl1 - 4, 0, yl1 + 4, h], fill=(238, 192, 34))
+    draw.rectangle([yl2 - 4, 0, yl2 + 4, h], fill=(238, 192, 34))
+
+    # Crisp white fast-lane edge line on RIGHT side (next to central median barrier)
+    edge_r = int(w * 0.958)
+    draw.rectangle([edge_r - 7, 0, edge_r + 7, h], fill=(240, 242, 244))
+
+    # 2 crisp dashed white lane dividers (authentic 3-lane HK expressway!)
+    for frac in (0.355, 0.660):
         lx = int(w * frac)
         for seg_y in range(0, h, 256):
-            draw.rectangle([lx - 6, seg_y + 20, lx + 6, seg_y + 150], fill=(228, 230, 234))
+            draw.rectangle([lx - 6, seg_y + 22, lx + 6, seg_y + 148], fill=(242, 244, 246))
 
-    img = img.filter(ImageFilter.GaussianBlur(radius=0.45))
+    # Subtle weathered white forward lane arrows (HK Transport Dept elongated arrow style)
+    for frac in (0.20, 0.505, 0.81):
+        ax = int(w * frac)
+        ay = 560
+        draw.rectangle([ax - 7, ay - 35, ax + 7, ay + 55], fill=(224, 226, 228))
+        draw.polygon([(ax - 22, ay - 30), (ax + 22, ay - 30), (ax, ay - 88)], fill=(224, 226, 228))
+
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.4))
     img.save(out)
     print(f"[Tex] Saved {out}")
+
+
+def make_hk_building_facades():
+    """
+    Generate 4 authentic Hong Kong architectural building facade textures (tileable in world meters!)
+    based directly on real Lung Cheung Road Street View (Wong Tai Sin, Tin Ma, Diamond Hill, Choi Hung):
+      1. hk_housing_cream.png   — White/cream HK HOS & public estates (天馬苑, 龍蟠苑, 畢架山)
+      2. hk_housing_khaki.png   — Warm khaki-beige & dark recessed balcony grid (黃大仙下邨 / 上邨)
+      3. hk_choihung_rainbow.png — Iconic Choi Hung Estate white grid with pastel rainbow balcony panels!
+      4. hk_commercial_glass.png — Modern HK blue-silver glass curtain wall (荷里活廣場, 星河明居)
+    """
+    rng = random.Random(8520)
+
+    # 1. Cream/White HK Public Housing / HOS Towers (matches bus_view_25.jpg & diamond_hill.jpg!)
+    out1 = os.path.join(TEX_DIR, "hk_housing_cream.png")
+    w, h = 512, 512
+    img = Image.new("RGB", (w, h), (222, 218, 206))
+    draw = ImageDraw.Draw(img)
+    cols, rows = 8, 12
+    cw, rh = w // cols, h // rows
+    for r in range(rows):
+        y0 = r * rh
+        # Floor slab horizontal shadow band
+        draw.rectangle([0, y0, w, y0 + 4], fill=(182, 178, 166))
+        for c in range(cols):
+            x0 = c * cw
+            # Vertical concrete fin / column
+            draw.rectangle([x0, y0, x0 + 6, y0 + rh], fill=(208, 204, 192))
+            if c == 3:
+                # Classic dark recessed HK estate staircase/ventilation slot!
+                draw.rectangle([x0 + 8, y0 + 6, x0 + cw - 6, y0 + rh - 4], fill=(74, 78, 84))
+                draw.rectangle([x0 + 12, y0 + 10, x0 + cw - 10, y0 + rh - 10], fill=(46, 50, 56))
+            else:
+                # Window frame + dark interior glass + white AC unit box!
+                draw.rectangle([x0 + 8, y0 + 8, x0 + cw - 6, y0 + rh - 10], fill=(82, 92, 102))
+                # Glass reflection / blind variation
+                glass = rng.choice([(52, 64, 76), (68, 82, 94), (96, 112, 124), (44, 54, 66)])
+                draw.rectangle([x0 + 11, y0 + 11, x0 + cw - 9, y0 + rh - 13], fill=glass)
+                # Window mullion bar
+                draw.line([(x0 + cw // 2, y0 + 11), (x0 + cw // 2, y0 + rh - 13)], fill=(195, 198, 202), width=2)
+                # Iconic HK window-mounted AC unit!
+                if rng.random() < 0.72:
+                    draw.rectangle([x0 + 10, y0 + rh - 18, x0 + 24, y0 + rh - 11], fill=(232, 232, 228))
+    img.save(out1)
+    print(f"[Tex] Saved {out1}")
+
+    # 2. Warm Khaki-Beige & Dark Recessed Balcony HK Estate (matches wong_tai_sin.jpg!)
+    out2 = os.path.join(TEX_DIR, "hk_housing_khaki.png")
+    img = Image.new("RGB", (w, h), (192, 178, 148))
+    draw = ImageDraw.Draw(img)
+    for r in range(rows):
+        y0 = r * rh
+        draw.rectangle([0, y0, w, y0 + 5], fill=(154, 142, 116))
+        for c in range(cols):
+            x0 = c * cw
+            if c == 0 or c == cols - 1:
+                # Warm sandstone-beige concrete end-wall pillar (like Lower Wong Tai Sin!)
+                draw.rectangle([x0, y0, x0 + cw, y0 + rh], fill=(202, 190, 158))
+                draw.rectangle([x0 + 14, y0 + 10, x0 + cw - 14, y0 + rh - 12], fill=(64, 58, 52))
+            else:
+                # Deep dark-brown recessed balcony/corridor shadow bay
+                draw.rectangle([x0 + 4, y0 + 5, x0 + cw - 4, y0 + rh - 4], fill=(82, 72, 62))
+                draw.rectangle([x0 + 8, y0 + 9, x0 + cw - 8, y0 + rh - 14], fill=(48, 44, 42))
+                # Concrete balcony parapet + occasional colorful drying clothes dot!
+                draw.rectangle([x0 + 6, y0 + rh - 13, x0 + cw - 6, y0 + rh - 5], fill=(166, 154, 128))
+                if rng.random() < 0.35:
+                    col = rng.choice([(210, 72, 68), (72, 148, 210), (235, 235, 228), (232, 188, 64)])
+                    draw.rectangle([x0 + 16, y0 + 12, x0 + 26, y0 + 20], fill=col)
+    img.save(out2)
+    print(f"[Tex] Saved {out2}")
+
+    # 3. Iconic Choi Hung Estate Rainbow Pastel Facade (matches choi_hung_estate.jpg!)
+    out3 = os.path.join(TEX_DIR, "hk_choihung_rainbow.png")
+    img = Image.new("RGB", (w, h), (236, 238, 240))
+    draw = ImageDraw.Draw(img)
+    rainbow = [
+        (236, 126, 116),  # Coral Red
+        (244, 174, 96),   # Warm Orange
+        (246, 224, 112),  # Pastel Yellow
+        (146, 212, 142),  # Mint Green
+        (114, 198, 224),  # Sky Cyan
+        (124, 156, 228),  # Pastel Blue
+        (178, 146, 218),  # Soft Lavender
+        (242, 158, 178),  # Rose Pink
+    ]
+    for r in range(rows):
+        y0 = r * rh
+        draw.rectangle([0, y0, w, y0 + 5], fill=(224, 228, 232))
+        for c in range(cols):
+            x0 = c * cw
+            # White vertical concrete fins
+            draw.rectangle([x0, y0, x0 + 7, y0 + rh], fill=(242, 244, 246))
+            # Dark upper window recess
+            draw.rectangle([x0 + 8, y0 + 7, x0 + cw - 5, y0 + rh // 2 + 2], fill=(64, 74, 86))
+            # Iconic pastel rainbow balcony panel!
+            pcol = rainbow[(c + (r // 3)) % len(rainbow)]
+            draw.rectangle([x0 + 8, y0 + rh // 2 + 2, x0 + cw - 5, y0 + rh - 5], fill=pcol)
+    img.save(out3)
+    print(f"[Tex] Saved {out3}")
+
+    # 4. Modern HK Commercial / Private Residential Glass Curtain Wall (Plaza Hollywood / Galaxia)
+    out4 = os.path.join(TEX_DIR, "hk_commercial_glass.png")
+    img = Image.new("RGB", (w, h), (96, 134, 168))
+    draw = ImageDraw.Draw(img)
+    for r in range(rows):
+        y0 = r * rh
+        # Metallic spandrel band
+        draw.rectangle([0, y0, w, y0 + 10], fill=(158, 174, 188))
+        for c in range(cols):
+            x0 = c * cw
+            # Reflective sky-tinted blue-teal glass pane
+            pane = rng.choice([(78, 118, 154), (92, 136, 174), (108, 152, 188), (68, 104, 138)])
+            draw.rectangle([x0 + 4, y0 + 11, x0 + cw - 4, y0 + rh - 3], fill=pane)
+            # Subtle sky glare diagonal highlight
+            draw.line([(x0 + 8, y0 + 14), (x0 + cw - 8, y0 + rh - 8)], fill=(142, 184, 216), width=2)
+            # Aluminum vertical mullion
+            draw.rectangle([x0, y0, x0 + 4, y0 + rh], fill=(186, 196, 206))
+    img.save(out4)
+    print(f"[Tex] Saved {out4}")
+
+
+def make_hk_street_textures(font_path):
+    """
+    Generate authentic Hong Kong Lung Cheung Road street furniture textures:
+      - hk_geo_slope.png: Light-grey concrete GEO retaining wall with weep drainage holes!
+      - hk_chevron_wall.png: Iconic black-and-white chevron barrier wall (beacon_hill.jpg!)
+      - hk_gantry_1..6.png: 6 REAL section-specific bilingual HK overhead gantry signs!
+    """
+    # 1. HK GEO Concrete Retaining Wall (護土牆 + 排水孔)
+    out_geo = os.path.join(TEX_DIR, "hk_geo_slope.png")
+    w, h = 512, 512
+    rng = random.Random(11)
+    img = Image.new("RGB", (w, h), (168, 170, 166))
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            n = rng.randint(-10, 10)
+            v = max(110, min(205, 168 + n))
+            px[x, y] = (v, v + 1, v - 2)
+    draw = ImageDraw.Draw(img)
+    # Concrete panel seams (vertical & horizontal terraced joints)
+    for x in range(0, w, 128):
+        draw.line([(x, 0), (x, h)], fill=(122, 124, 120), width=4)
+    for y in range(0, h, 128):
+        draw.line([(0, y), (w, y)], fill=(116, 118, 114), width=5)
+    # Dark circular drainage weep holes & rainwater streaks!
+    for y in range(64, h, 128):
+        for x in range(64, w, 128):
+            draw.rectangle([x - 4, y, x + 4, min(h - 1, y + 48)], fill=(138, 140, 134))
+            draw.ellipse([x - 7, y - 7, x + 7, y + 7], fill=(54, 58, 56))
+    img.save(out_geo)
+    print(f"[Tex] Saved {out_geo}")
+
+    # 2. Iconic Hong Kong Black & White Chevron Curve Wall (matches beacon_hill.jpg!)
+    out_ch = os.path.join(TEX_DIR, "hk_chevron_wall.png")
+    cw, ch = 512, 128
+    img = Image.new("RGB", (cw, ch), (226, 228, 226))
+    draw = ImageDraw.Draw(img)
+    # Concrete top & bottom cap bands
+    draw.rectangle([0, 0, cw, 16], fill=(176, 178, 176))
+    draw.rectangle([0, ch - 16, cw, ch], fill=(166, 168, 166))
+    # Bold black directional chevrons across the wall
+    for cx in range(-32, cw + 64, 96):
+        draw.polygon([
+            (cx, 18), (cx + 44, 18), (cx + 76, ch // 2),
+            (cx + 44, ch - 18), (cx, ch - 18), (cx + 32, ch // 2),
+        ], fill=(32, 34, 38))
+    img.save(out_ch)
+    print(f"[Tex] Saved {out_ch}")
+
+    # 3. 6 Real Section-Specific Hong Kong Bilingual Overhead Gantry Signs (HK Transport Blue + Expressway Green!)
+    gantries = [
+        ("hk_gantry_1.png", (10, 82, 158), "7", "黃大仙   沙田   觀塘", "WONG TAI SIN  •  SHA TIN  •  KWUN TONG"),
+        ("hk_gantry_2.png", (4, 102, 68), "1", "獅子山隧道 沙田 ↗  |  黃大仙 觀塘", "LION ROCK TUNNEL (SHA TIN)  •  KWUN TONG"),
+        ("hk_gantry_3.png", (10, 82, 158), "7", "天馬苑   竹園   黃大仙中心", "TIN MA COURT  •  WONG TAI SIN CENTRAL"),
+        ("hk_gantry_4.png", (10, 82, 158), "7", "黃大仙祠 ↗  |  鑽石山   觀塘", "WONG TAI SIN TEMPLE  •  DIAMOND HILL"),
+        ("hk_gantry_5.png", (4, 102, 68), "2", "大老山隧道 沙田 ↗  |  彩虹  觀塘", "TATE'S CAIRN TUNNEL  •  CHOI HUNG • KWUN TONG"),
+        ("hk_gantry_6.png", (10, 82, 158), "7", "彩虹邨  清水灣 ↗  |  觀塘  將軍澳", "CHOI HUNG  •  KWUN TONG  •  TSEUNG KWAN O"),
+    ]
+    for fname, bg_rgb, route_num, zh_text, en_text in gantries:
+        out = os.path.join(TEX_DIR, fname)
+        gw, gh = 1024, 320
+        img = Image.new("RGB", (gw, gh), bg_rgb)
+        draw = ImageDraw.Draw(img)
+        draw.rectangle([10, 10, gw - 11, gh - 11], outline=(246, 248, 250), width=8)
+        # Iconic yellow Hong Kong Route shield on top-left
+        draw.rectangle([34, 32, 126, 124], fill=(248, 198, 24), outline=(18, 20, 22), width=5)
+        if font_path:
+            f_num = ImageFont.truetype(font_path, 68)
+            f_zh = ImageFont.truetype(font_path, 52)
+            f_en = ImageFont.truetype(font_path, 31)
+            draw.text((62, 40), route_num, fill=(16, 18, 20), font=f_num)
+            draw.text((150, 36), zh_text, fill=(250, 252, 252), font=f_zh)
+            draw.text((152, 114), en_text, fill=(238, 246, 250), font=f_en)
+        else:
+            draw.text((60, 60), f"{route_num} {en_text}", fill=(255, 255, 255))
+        # 3 crisp downward lane arrows
+        for ax in (210, 512, 814):
+            draw.rectangle([ax - 10, 196, ax + 10, 252], fill=(248, 250, 252))
+            draw.polygon([(ax - 32, 246), (ax + 32, 246), (ax, 290)], fill=(248, 250, 252))
+        img.save(out)
+        print(f"[Tex] Saved {out}")
+
+    # 4. Authentic HK 70 km/h Speed Limit + Speed Camera Yellow Sign
+    out_spd = os.path.join(TEX_DIR, "hk_speed70_sign.png")
+    img = Image.new("RGB", (256, 384), (242, 202, 22))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([6, 6, 249, 377], outline=(18, 20, 22), width=8)
+    # White/red 70 roundel on upper half
+    draw.ellipse([48, 28, 208, 188], fill=(248, 248, 248), outline=(216, 28, 32), width=18)
+    if font_path:
+        f70 = ImageFont.truetype(font_path, 74)
+        fcam = ImageFont.truetype(font_path, 34)
+        fcam_en = ImageFont.truetype(font_path, 22)
+        draw.text((82, 66), "70", fill=(18, 20, 22), font=f70)
+        draw.text((28, 214), "前有偵速攝影", fill=(18, 20, 22), font=fcam)
+        draw.text((34, 272), "SPEED CAMERA", fill=(18, 20, 22), font=fcam_en)
+        draw.text((64, 310), "AHEAD", fill=(18, 20, 22), font=fcam_en)
+    img.save(out_spd)
+    print(f"[Tex] Saved {out_spd}")
 
 
 def make_hk_gantry_sign(font_path):
@@ -295,6 +534,8 @@ if __name__ == "__main__":
     make_road_asphalt()
     make_highway_asphalt()
     make_hk_lungcheung_asphalt()
+    make_hk_building_facades()
+    make_hk_street_textures(fp)
     make_hk_gantry_sign(fp)
     make_chevron_texture()
     make_banner_texture(

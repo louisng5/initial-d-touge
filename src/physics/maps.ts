@@ -191,7 +191,7 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     badge: '實景地圖+大廈',
     radarTitle: 'HK ROUTE 7',
     radarHint: '7.3 KM • 3-LANE',
-    jumpLabel: '畢架山觀景台',
+    jumpLabel: '獅子山/黃大仙段',
     summary: '真實 OSM 道路＋550 棟實景九龍大廈＋畢架山／獅子山地勢，穿梭紅的、小巴與雙層九巴！',
     modelUrl: '/models/hk_lungcheung.glb',
     dataUrl: '/data/track_lungcheung.json',

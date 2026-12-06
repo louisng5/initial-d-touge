@@ -96,7 +96,7 @@ export class TougeSceneManager {
       62,
       container.clientWidth / container.clientHeight,
       0.2,
-      780
+      1850
     );
 
     this.hemiLight = new THREE.HemisphereLight(0xd4ecff, 0x626b5c, 1.45);
@@ -186,13 +186,25 @@ export class TougeSceneManager {
       const daySky =
         mapCfg?.id === 'irohazaka'
           ? 0x9ac5ea
-          : mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan'
-            ? 0x80c0f6
-            : 0x7ab6ec;
+          : mapCfg?.id === 'lungcheung'
+            ? 0x7cbcf5
+            : mapCfg?.id === 'wangan'
+              ? 0x80c0f6
+              : 0x7ab6ec;
       const dayFog =
-        mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
+        mapCfg?.id === 'lungcheung'
+          ? 0xc6dff5
+          : mapCfg?.id === 'wangan'
+            ? 0xa9d2f2
+            : 0x9ac4e8;
+      const dayFogDensity =
+        mapCfg?.id === 'lungcheung'
+          ? 0.00046
+          : mapCfg?.id === 'wangan'
+            ? 0.00085
+            : 0.00135;
       this.scene.background = new THREE.Color(daySky);
-      this.scene.fog = new THREE.FogExp2(dayFog, mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan' ? 0.0010 : 0.0014);
+      this.scene.fog = new THREE.FogExp2(dayFog, dayFogDensity);
       this.hemiLight.color.setHex(0xd6eeff);
       this.hemiLight.groundColor.setHex(0x616c5c);
       this.hemiLight.intensity = 1.48;
@@ -303,19 +315,27 @@ export class TougeSceneManager {
           const dayColor = nightColor.clone();
           const mName = oldMat.name || '';
 
-          // Lift dark night-tuned foliage, terrain & HK buildings into vibrant sunlit daytime colors!
-          if (!oldMat.map) {
-            if (mName.includes('Hillside') || mName.includes('Foliage') || mName.includes('Banyan')) {
-              dayColor.multiplyScalar(2.45);
-              dayColor.g = Math.min(0.62, dayColor.g + 0.08);
+          // Textured HK facades & street signs stay crisp white-multiplied in Daytime, dimmed gently at Night!
+          if (oldMat.map) {
+            if (mName.includes('HKHousing') || mName.includes('HKCommercial') || mName.includes('ChoiHung') || mName.includes('HKGeoSlope')) {
+              dayColor.setHex(0xffffff);
+              nightColor.setHex(0x4a5262);
+            } else if (mName.includes('HKAsphalt')) {
+              dayColor.setHex(0xffffff);
+              nightColor.setHex(0x464a54);
+            }
+          } else {
+            if (mName.includes('Hillside') || mName.includes('Foliage') || mName.includes('Banyan') || mName.includes('Hedge') || mName.includes('LionRock')) {
+              dayColor.multiplyScalar(2.35);
+              dayColor.g = Math.min(0.64, dayColor.g + 0.08);
             } else if (mName.includes('Cliff') || mName.includes('Peak') || mName.includes('KowloonGround')) {
-              dayColor.multiplyScalar(2.2);
+              dayColor.multiplyScalar(2.1);
             } else if (mName.includes('HKHousing')) {
-              dayColor.setHex(0xd8cfc2); // Warm Hong Kong cream/beige public housing towers in daylight!
+              dayColor.setHex(0xd8cfc2);
             } else if (mName.includes('HKCommercial')) {
-              dayColor.setHex(0x88a8c4); // Sunlit blue-glass HK commercial towers!
+              dayColor.setHex(0x88a8c4);
             } else if (mName.includes('ChoiHung')) {
-              dayColor.setHex(0xe2c7b8); // Warm pastel Choi Hung Estate facade!
+              dayColor.setHex(0xe2c7b8);
             } else if (mName.includes('Concrete') || mName.includes('Barrier') || mName.includes('Guardrail')) {
               dayColor.multiplyScalar(1.35);
             }
@@ -329,13 +349,16 @@ export class TougeSceneManager {
             mName.includes('TunnelLight');
           const dayEmissive = keepDayEmissive ? Math.min(0.65, nightEmissive) : 0.0;
 
+          const isTranslucentGlass = mName.includes('NoiseGlass');
           const fastMat = new THREE.MeshLambertMaterial({
             name: oldMat.name,
             color: nightColor,
             map: oldMat.map ?? null,
             emissive: oldMat.emissive ? oldMat.emissive.clone() : new THREE.Color(0x000000),
             emissiveIntensity: nightEmissive,
-            side: oldMat.side,
+            side: isTranslucentGlass ? THREE.DoubleSide : oldMat.side,
+            transparent: isTranslucentGlass,
+            opacity: isTranslucentGlass ? 0.56 : 1.0,
           });
           mesh.material = fastMat;
           oldMat.dispose();
