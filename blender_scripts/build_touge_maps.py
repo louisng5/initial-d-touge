@@ -92,7 +92,7 @@ def sample_point(pt, lat_offset, z_offset=0.0):
 
 MAPS = [
     # --------------------------------------------------------------------------
-    # 1. MT. AKINA DOWNHILL (秋名山 下坡) — ~4.12 km
+    # 1. MT. AKINA DOWNHILL (秋名山 下坡) — Varied Sweepers, Decreasing-Radius Traps, Chicanes & 5 Hairpins
     # --------------------------------------------------------------------------
     {
         "id": "akina",
@@ -117,58 +117,62 @@ MAPS = [
             "sector_emit": (1.0, 0.36, 0.22, 1.0),
         },
         "segments": [
-            # Sector 1: Lake Haruna Start Staging Bay & Upper High-Speed Ridge
-            (135.0,    0.0, -4.2,  0, "Haruna Start Straight", False, None),       # h=0
-            ( 95.0,   46.0, -5.2,  1, "Water Tower Right", False, None),           # h=+46
-            ( 95.0,  -54.0, -5.6, -1, "Lakeside Left", False, None),               # h=-8
-            (115.0,    0.0, -5.8,  0, "Akina Rock Tunnel", False, "tunnel"),       # h=-8
-            ( 95.0,   62.0, -6.0,  1, "Ridge Lookout Right", False, None),         # h=+54
-            ( 95.0,  -60.0, -6.2, -1, "Pine Crest Left", False, None),             # h=-6
-            (110.0,    0.0, -6.0,  0, "Upper Ridge Straight", False, None),        # h=-6
-            ( 92.0,   52.0, -6.2,  1, "Upper Sweeper Right", False, None),         # h=+46
-            ( 90.0,    0.0, -6.2,  0, "Upper Avalanche Shed", False, "snowshed"),  # h=+46
-            ( 96.0,  -64.0, -6.4, -1, "Mid-Mountain S-Left", False, None),         # h=-18
-            ( 92.0,   58.0, -6.4,  1, "Mid-Mountain S-Right", False, None),        # h=+40
-            (115.0,    0.0, -6.4,  0, "Skate-Park Straight", False, None),         # h=+40
+            # Sector 1: Lake Haruna Start -> Fast Lift Sweeper -> Tight 95° Elbow -> Curved Tunnel -> Decreasing-Radius Trap!
+            (135.0,    0.0, -4.2,  0, "Haruna Start Straight", False, None),          # h=0
+            ( 72.0,   62.0, -5.4,  1, "Water Tower Fast Right", False, None),         # h=+62 (R~45m, ~95km/h)
+            ( 54.0,  -98.0, -6.2, -1, "Lakeside 95° Brake Left", False, None),        # h=-36 (R~21m, ~64km/h brake!)
+            ( 48.0,   36.0, -5.8,  1, "Tunnel Entry Kink", False, None),              # h=0
+            (108.0,   58.0, -5.8,  1, "Akina Curved Rock Tunnel", False, "tunnel"),   # h=+58 (Curved dark tunnel!)
+            ( 50.0,  -94.0, -6.4, -1, "Tunnel Exit Tight Left!", False, None),        # h=-36 (R~20m, sudden braking trap!)
+            # Decreasing-Radius Right: lures you in fast (R~52m), tightens hard mid-corner (R~21m)!
+            ( 56.0,   42.0, -6.2,  1, "Ridge Fast Entry Right", False, None),         # h=+6  (R~52m)
+            ( 40.0,   64.0, -6.8,  1, "Ridge Decreasing Apex!", False, None),         # h=+70 (R~24m -> tightens sharply!)
+            ( 95.0,    0.0, -6.2,  0, "Upper Ridge Straight", False, None),           # h=+70
+            # Rapid 3-Corner S-Chicane (Left -> Right -> Left, ~68-75 km/h weight-transfer test!)
+            ( 48.0,  -92.0, -6.5, -1, "S-Chicane Entry Left", False, None),           # h=-22 (R~20m)
+            ( 44.0,   84.0, -6.6,  1, "S-Chicane Mid Right", False, None),            # h=+62 (R~20m)
+            ( 90.0,  -46.0, -6.2, -1, "Upper Curved Snow Shed", False, "snowshed"),   # h=+16 (Curved snowshed!)
+            ( 48.0,  -84.0, -6.6, -1, "Skate-Park Blind Left", False, None),          # h=-68 (R~22m, must brake!)
+            (110.0,    0.0, -6.4,  0, "Skate-Park Straight", False, None),            # h=-68
 
-            # Sector 2: Skate-Park Technical Esses & Approach to the 5 Hairpins
-            ( 90.0,  -66.0, -6.6, -1, "Observatory Left", False, None),            # h=-26
-            ( 98.0,   72.0, -6.6,  1, "Cedar Apex Right", False, None),            # h=+46
-            ( 90.0,  -56.0, -6.5, -1, "Fast Dipper Left", False, None),            # h=-10
-            (100.0,   80.0, -6.6,  1, "Hairpin Entry Right", False, None),         # h=+70
-            (110.0,    0.0, -6.6,  0, "Hairpin Approach Straight", False, None),   # h=+70
+            # Sector 2: Long Sweeping Power-Drift -> Asymmetric Double-Apex -> Approach to 5 Hairpins
+            (105.0,  114.0, -6.4,  1, "Observatory Long Drift Right", False, None),   # h=+46 (R~36m, 85km/h sustained slide!)
+            ( 48.0,  -88.0, -6.6, -1, "Cedar 90° Tight Left", False, None),           # h=-42 (R~21m, hard brake!)
+            ( 52.0,   44.0, -6.4,  1, "Dipper Fast Right", False, None),              # h=+2
+            ( 46.0,   68.0, -6.8,  1, "Hairpin Setup Tight Right", False, None),      # h=+70 (R~26m, decreasing radius!)
+            (110.0,    0.0, -6.6,  0, "Hairpin Approach Straight", False, None),      # h=+70
 
-            # Sector 3: Iconic 5 Consecutive Hairpins (五連髮夾彎) with Recessed 14cm Gutters!
-            ( 78.0, -140.0, -6.8, -1, "Hairpin 1 (Left)", True, None),             # h=-70
-            (130.0,    0.0, -6.4,  0, "Switchback 1-2", False, None),              # h=-70
-            ( 76.0,  140.0, -7.0,  1, "Hairpin 2 (Right)", True, None),            # h=+70
-            (125.0,    0.0, -6.4,  0, "Switchback 2-3", False, None),              # h=+70
-            ( 74.0, -140.0, -7.0, -1, "Hairpin 3 (Left)", True, None),             # h=-70
-            (125.0,    0.0, -6.4,  0, "Switchback 3-4", False, None),              # h=-70
-            ( 74.0,  140.0, -7.0,  1, "Hairpin 4 (Right)", True, None),            # h=+70
-            (120.0,    0.0, -6.4,  0, "Switchback 4-5", False, None),              # h=+70
-            ( 76.0, -138.0, -6.8, -1, "Hairpin 5 (Left)", True, None),             # h=-68
+            # Sector 3: Iconic 5 Consecutive Hairpins (五連髮夾彎) — Varied Radii + 14cm Gutters!
+            ( 78.0, -140.0, -6.8, -1, "Hairpin 1 (Left)", True, None),                # h=-70
+            (126.0,    0.0, -6.4,  0, "Switchback 1-2", False, None),                 # h=-70
+            ( 70.0,  144.0, -7.2,  1, "Hairpin 2 (Tight Right)", True, None),         # h=+74
+            (122.0,    0.0, -6.4,  0, "Switchback 2-3", False, None),                 # h=+74
+            ( 68.0, -146.0, -7.2, -1, "Hairpin 3 (Deep Gutter Left)", True, None),    # h=-72
+            (122.0,    0.0, -6.4,  0, "Switchback 3-4", False, None),                 # h=-72
+            ( 72.0,  142.0, -7.0,  1, "Hairpin 4 (Right)", True, None),               # h=+70
+            (118.0,    0.0, -6.4,  0, "Switchback 4-5", False, None),                 # h=+70
+            ( 74.0, -138.0, -6.8, -1, "Hairpin 5 (Exit Left)", True, None),           # h=-68
 
-            # Sector 4: Lower Gorge, Bridges, Snow Shed & High-Speed Finish Dash
-            (120.0,    0.0, -6.2,  0, "Lower Gorge Straight", False, None),        # h=-68
-            ( 95.0,   76.0, -6.0,  1, "Gorge Exit Right", False, None),            # h=+8
-            ( 95.0,    0.0, -5.8,  0, "Lower Snow Shed", False, "snowshed"),       # h=+8
-            ( 92.0,   54.0, -5.8,  1, "Valley Overlook Right", False, None),       # h=+62
-            ( 98.0,  -68.0, -5.8, -1, "Fast Cliff S-Left", False, None),           # h=-6
-            (120.0,    0.0, -5.2,  0, "Akina Valley Bridge", False, "bridge"),     # h=-6
-            ( 95.0,   58.0, -5.5,  1, "Bridge Exit Right", False, None),           # h=+52
-            ( 92.0,  -62.0, -5.5, -1, "Bunta's Fast Left", False, None),           # h=-10
-            ( 95.0,   54.0, -5.2,  1, "Tofu Delivery Right", False, None),         # h=+44
-            ( 92.0,  -48.0, -5.0, -1, "Final Chicane Left", False, None),          # h=-4
-            (110.0,    0.0, -4.6,  0, "Shibukawa Approach", False, None),          # h=-4
-            ( 88.0,   38.0, -4.2,  1, "Final Sweeper Right", False, None),         # h=+34
-            ( 88.0,  -34.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
-            (180.0,    0.0, -3.2,  0, "Akina Finish Straight", False, None),       # h=0
+            # Sector 4: Lower Gorge -> Curved Snow Shed -> Bridge Braking Zone -> Final Technical Esses!
+            (115.0,    0.0, -6.2,  0, "Lower Gorge Straight", False, None),           # h=-68
+            ( 54.0,   92.0, -6.2,  1, "Gorge 90° Right", False, None),                # h=+24 (R~23m!)
+            ( 92.0,   42.0, -5.8,  1, "Lower Curved Snow Shed", False, "snowshed"),   # h=+66
+            ( 50.0,  -92.0, -6.2, -1, "Cliff Blind Elbow Left", False, None),         # h=-26 (R~21m!)
+            ( 44.0,   26.0, -5.6,  1, "Bridge Alignment Kink", False, None),          # h=0
+            (120.0,    0.0, -5.2,  0, "Akina Valley Bridge", False, "bridge"),        # h=0
+            # Bridge exit heavy braking into rapid S-chicane!
+            ( 46.0,   68.0, -5.8,  1, "Bridge Exit 68° Right!", False, None),         # h=+68 (R~26m, heavy brake!)
+            ( 54.0,  -92.0, -6.0, -1, "Bunta's Tight 92° Left", False, None),         # h=-24 (R~23m, brutal!)
+            ( 62.0,   84.0, -5.4,  1, "Tofu Drift Right", False, None),               # h=+60 (R~29m, 75km/h!)
+            ( 50.0,  -84.0, -5.2, -1, "Final Chicane Left", False, None),             # h=-24 (R~23m!)
+            ( 78.0,   58.0, -4.6,  1, "Shibukawa Sweeper Right", False, None),        # h=+34
+            ( 64.0,  -34.0, -4.0, -1, "Final Flat-Out Kink Left", False, None),       # h=0
+            (175.0,    0.0, -3.2,  0, "Akina Finish Straight", False, None),          # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 2. IROHAZAKA DOWNHILL (伊呂波坂 下坡) — ~3.92 km (10 Steep Cliff Hairpins!)
+    # 2. IROHAZAKA DOWNHILL (伊呂波坂 下坡) — Relentless 10 Hairpins + Tight Cliff Elbows & Curved Galleries
     # --------------------------------------------------------------------------
     {
         "id": "irohazaka",
@@ -186,58 +190,61 @@ MAPS = [
         "palette": {
             "cliff": (0.115, 0.082, 0.072, 1.0),
             "peak": (0.085, 0.052, 0.048, 1.0),
-            "foliage_a": (0.19, 0.052, 0.030, 1.0),  # Autumn Nikko crimson maple!
-            "foliage_b": (0.21, 0.115, 0.032, 1.0),  # Autumn golden foliage!
+            "foliage_a": (0.19, 0.052, 0.030, 1.0),
+            "foliage_b": (0.21, 0.115, 0.032, 1.0),
             "lamp_emit": (1.0, 0.62, 0.18, 1.0),
             "struct_color": (0.26, 0.22, 0.19, 1.0),
             "sector_emit": (1.0, 0.62, 0.12, 1.0),
         },
         "segments": [
-            # Sector 1: Akechidaira Start & Upper Cliff Hairpins 1-3
-            (120.0,    0.0, -5.6,  0, "Akechidaira Start", False, None),           # h=0
-            ( 88.0,   68.0, -6.6,  1, "Cliff Entry Right", False, None),           # h=+68
-            ( 90.0,    0.0, -7.2,  0, "Upper Snow Gallery", False, "snowshed"),    # h=+68
-            ( 74.0, -138.0, -7.8, -1, "Iroha Hairpin 1 (Left)", True, None),       # h=-70
-            (118.0,    0.0, -7.4,  0, "Cliff Chute 1-2", False, None),             # h=-70
-            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 2 (Right)", True, None),      # h=+70
-            (115.0,    0.0, -7.4,  0, "Cliff Chute 2-3", False, None),             # h=+70
-            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 3 (Left)", True, None),       # h=-70
-            (110.0,    0.0, -7.4,  0, "Kegon Lookout Chute", False, None),         # h=-70
+            # Sector 1: Akechidaira Start -> Tight Cliff Elbow -> Curved Snow Gallery -> Hairpins 1-3
+            (115.0,    0.0, -5.6,  0, "Akechidaira Start", False, None),              # h=0
+            ( 44.0,  -52.0, -6.8, -1, "Cliff Drop Quick Left", False, None),          # h=-52 (R~33m!)
+            ( 62.0,  118.0, -7.2,  1, "Emperor 118° Entry Right", False, None),       # h=+66 (R~20m, hard brake!)
+            ( 88.0,    0.0, -7.2,  0, "Upper Snow Gallery", False, "snowshed"),       # h=+66
+            ( 72.0, -138.0, -7.8, -1, "Iroha Hairpin 1 (Left)", True, None),          # h=-72
+            (116.0,    0.0, -7.4,  0, "Cliff Chute 1-2", False, None),                # h=-72
+            ( 68.0,  144.0, -8.2,  1, "Iroha Hairpin 2 (Steep Right)", True, None),   # h=+72
+            (114.0,    0.0, -7.4,  0, "Cliff Chute 2-3", False, None),                # h=+72
+            ( 70.0, -142.0, -8.0, -1, "Iroha Hairpin 3 (Left)", True, None),          # h=-70
+            (105.0,    0.0, -7.4,  0, "Kegon Lookout Chute", False, None),            # h=-70
 
-            # Sector 2: Mid-Cliff Snow Gallery, Hairpins 4-6 & Canyon Bridge
-            ( 90.0,   70.0, -7.2,  1, "Mid-Cliff Sweeper Right", False, None),     # h=0
-            (105.0,    0.0, -7.2,  0, "Mid Avalanche Gallery", False, "snowshed"), # h=0
-            ( 85.0,   68.0, -7.4,  1, "Emperor Entry Right", False, None),         # h=+68
-            ( 72.0, -138.0, -8.0, -1, "Iroha Hairpin 4 (Left)", True, None),       # h=-70
-            (115.0,    0.0, -7.5,  0, "Cliff Chute 4-5", False, None),             # h=-70
-            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 5 (Right)", True, None),      # h=+70
-            (115.0,    0.0, -7.5,  0, "Cliff Chute 5-6", False, None),             # h=+70
-            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 6 (Left)", True, None),       # h=-70
-            (105.0,    0.0, -6.8,  0, "Waterfall Bridge Approach", False, None),   # h=-70
-            ( 86.0,   70.0, -6.4,  1, "Bridge Entry Right", False, None),          # h=0
-            (115.0,    0.0, -5.8,  0, "Kegon Gorge Bridge", False, "bridge"),      # h=0
+            # Sector 2: Rapid Cliff Chicane -> Curved Snow Gallery -> Hairpins 4-6 -> Gorge Bridge!
+            ( 52.0,   98.0, -7.4,  1, "Kegon 98° Right Elbow", False, None),          # h=+28 (R~21m!)
+            ( 44.0,  -78.0, -7.6, -1, "Cliff Chicane Left", False, None),             # h=-50 (R~22m!)
+            ( 95.0,   52.0, -7.2,  1, "Mid Curved Snow Gallery", False, "snowshed"),  # h=+2  (Curved gallery!)
+            ( 46.0,   68.0, -7.6,  1, "Gallery Exit Tight Right!", False, None),      # h=+70 (Decreasing radius exit!)
+            ( 70.0, -140.0, -8.0, -1, "Iroha Hairpin 4 (Left)", True, None),          # h=-70
+            (114.0,    0.0, -7.5,  0, "Cliff Chute 4-5", False, None),                # h=-70
+            ( 68.0,  142.0, -8.2,  1, "Iroha Hairpin 5 (Tight Right)", True, None),   # h=+72
+            (114.0,    0.0, -7.5,  0, "Cliff Chute 5-6", False, None),                # h=+72
+            ( 70.0, -142.0, -8.0, -1, "Iroha Hairpin 6 (Left)", True, None),          # h=-70
+            (100.0,    0.0, -6.8,  0, "Waterfall Approach", False, None),             # h=-70
+            ( 48.0,   70.0, -6.6,  1, "Bridge Brake Right", False, None),             # h=0 (R~26m!)
+            (115.0,    0.0, -5.8,  0, "Kegon Gorge Bridge", False, "bridge"),         # h=0
 
-            # Sector 3: Lower 4-Switchback Gauntlet (Hairpins 7-10) & Nikko Finish
-            ( 88.0,   68.0, -6.8,  1, "Lower Cliff Entry Right", False, None),     # h=+68
-            ( 95.0,    0.0, -7.2,  0, "Lower Snow Gallery", False, "snowshed"),    # h=+68
-            ( 72.0, -138.0, -8.0, -1, "Iroha Hairpin 7 (Left)", True, None),       # h=-70
-            (118.0,    0.0, -7.4,  0, "Cliff Chute 7-8", False, None),             # h=-70
-            ( 72.0,  140.0, -8.0,  1, "Iroha Hairpin 8 (Right)", True, None),      # h=+70
-            (115.0,    0.0, -7.4,  0, "Cliff Chute 8-9", False, None),             # h=+70
-            ( 72.0, -140.0, -8.0, -1, "Iroha Hairpin 9 (Left)", True, None),       # h=-70
-            (118.0,    0.0, -7.2,  0, "Final Drop Straight", False, None),         # h=-70
-            ( 74.0,  136.0, -7.6,  1, "Iroha Hairpin 10 (Right)", True, None),     # h=+66
-            (110.0,    0.0, -6.4,  0, "Final Cliff Straight", False, None),        # h=+66
-            ( 88.0,  -66.0, -5.8, -1, "Canyon Exit Left", False, None),            # h=0
-            (120.0,    0.0, -5.2,  0, "Nikko Valley Bridge", False, "bridge"),     # h=0
-            ( 85.0,   44.0, -4.6,  1, "Autumn Maple Right", False, None),          # h=+44
-            ( 85.0,  -44.0, -4.2, -1, "Final Exit Left", False, None),             # h=0
-            (170.0,    0.0, -3.2,  0, "Umagaeshi Finish", False, None),            # h=0
+            # Sector 3: Bridge Exit Elbow -> Lower Snow Gallery -> Hairpins 7-10 -> Technical Finale!
+            ( 48.0,   68.0, -7.0,  1, "Bridge Exit Tight Right", False, None),        # h=+68 (R~27m!)
+            ( 92.0,    0.0, -7.2,  0, "Lower Snow Gallery", False, "snowshed"),       # h=+68
+            ( 70.0, -138.0, -8.0, -1, "Iroha Hairpin 7 (Left)", True, None),          # h=-70
+            (116.0,    0.0, -7.4,  0, "Cliff Chute 7-8", False, None),                # h=-70
+            ( 68.0,  142.0, -8.2,  1, "Iroha Hairpin 8 (Right)", True, None),         # h=+72
+            (114.0,    0.0, -7.4,  0, "Cliff Chute 8-9", False, None),                # h=+72
+            ( 68.0, -142.0, -8.0, -1, "Iroha Hairpin 9 (Left)", True, None),          # h=-70
+            (116.0,    0.0, -7.2,  0, "Final Drop Straight", False, None),            # h=-70
+            ( 72.0,  138.0, -7.6,  1, "Iroha Hairpin 10 (Right)", True, None),        # h=+68
+            (105.0,    0.0, -6.4,  0, "Final Cliff Straight", False, None),           # h=+68
+            ( 48.0,  -68.0, -6.0, -1, "Canyon Tight Left", False, None),              # h=0 (R~27m!)
+            (118.0,    0.0, -5.2,  0, "Nikko Valley Bridge", False, "bridge"),        # h=0
+            ( 48.0,   62.0, -5.4,  1, "Autumn Maple Tight Right", False, None),       # h=+62 (R~30m!)
+            ( 50.0,  -94.0, -5.0, -1, "Final Blind 94° Left", False, None),           # h=-32 (R~21m!)
+            ( 52.0,   32.0, -4.2,  1, "Umagaeshi Exit Kink", False, None),            # h=0
+            (165.0,    0.0, -3.2,  0, "Umagaeshi Finish", False, None),               # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 3. MT. MYOGI TOUGE (妙義山 夜間峠道) — ~4.42 km (11.4m Wide High-Speed Nightkids!)
+    # 3. MT. MYOGI TOUGE (妙義山 夜間峠道) — High-Speed 95-115 km/h Sweeping Drift Corners, Decreasing Traps & 4 Hairpins
     # --------------------------------------------------------------------------
     {
         "id": "myogi",
@@ -247,7 +254,7 @@ MAPS = [
         "json_name": "track_myogi.json",
         "legacy_json": None,
         "banner_tex": "myogi_banner.png",
-        "road_half_width": 5.7,  # Wider 11.4m Nightkids high-speed highway touge!
+        "road_half_width": 5.7,
         "gutter_width": 0.68,
         "gutter_depth": 0.12,
         "start_z": 245.0,
@@ -257,51 +264,53 @@ MAPS = [
             "peak": (0.042, 0.048, 0.078, 1.0),
             "foliage_a": (0.030, 0.065, 0.064, 1.0),
             "foliage_b": (0.042, 0.084, 0.078, 1.0),
-            "lamp_emit": (0.78, 0.90, 1.0, 1.0),     # Crisp white-blue mercury Nightkids lamps!
-            "struct_color": (0.34, 0.09, 0.09, 1.0), # Iconic crimson Japanese steel truss bridge!
+            "lamp_emit": (0.78, 0.90, 1.0, 1.0),
+            "struct_color": (0.34, 0.09, 0.09, 1.0),
             "sector_emit": (0.30, 0.78, 1.0, 1.0),
         },
         "segments": [
-            # Sector 1: Upper High-Speed Nightkids Highway Blast
-            (150.0,    0.0, -4.2,  0, "Myogi Start Straight", False, None),        # h=0
-            (115.0,   58.0, -4.8,  1, "High-Speed Right 1", False, None),          # h=+58
-            (115.0,  -64.0, -5.0, -1, "High-Speed Left 1", False, None),           # h=-6
-            (130.0,    0.0, -4.8,  0, "Myogi Mountain Tunnel 1", False, "tunnel"), # h=-6
-            (115.0,   68.0, -5.2,  1, "Sweeping Apex Right", False, None),         # h=+62
-            (115.0,  -62.0, -5.4, -1, "Flowing S-Left", False, None),              # h=0
-            (140.0,    0.0, -4.6,  0, "Crimson Truss Bridge 1", False, "bridge"),  # h=0
-            (110.0,   68.0, -5.4,  1, "Bridge Exit Sweeper", False, None),         # h=+68
-            (130.0,    0.0, -5.6,  0, "Nightkids Backstraight", False, None),      # h=+68
+            # Sector 1: High-Speed Nightkids Blast -> 95 km/h Drift Sweeper -> Double-Apex -> Curved Tunnel -> Crimson Bridge!
+            (145.0,    0.0, -4.2,  0, "Myogi Start Straight", False, None),           # h=0
+            ( 74.0,   68.0, -5.0,  1, "High-Speed Drift Right 1", False, None),       # h=+68 (R~42m, 92km/h drift!)
+            ( 66.0, -108.0, -5.4, -1, "Nightkids Long Sweep Left", False, None),      # h=-40 (R~24m, ~72km/h hard brake!)
+            (120.0,   44.0, -4.8,  1, "Myogi Curved Tunnel 1", False, "tunnel"),      # h=+4  (Fast curved tunnel!)
+            # Decreasing-radius high-speed right (115 km/h -> 78 km/h!)
+            ( 62.0,   34.0, -5.2,  1, "Apex Sweeper Entry", False, None),             # h=+38 (R~70m, fast!)
+            ( 48.0,   32.0, -5.6,  1, "Apex Tightening Right!", False, None),         # h=+70 (R~58m -> still needs lift!)
+            ( 58.0,  -70.0, -5.6, -1, "Bridge Setup Left", False, None),              # h=0   (R~32m, 80km/h drift!)
+            (135.0,    0.0, -4.6,  0, "Crimson Truss Bridge 1", False, "bridge"),     # h=0
+            ( 54.0,   68.0, -5.6,  1, "Bridge Exit Brake Right!", False, None),       # h=+68 (R~31m, heavy brake off bridge!)
+            (120.0,    0.0, -5.6,  0, "Nightkids Backstraight", False, None),         # h=+68
 
-            # Sector 2: Mid-Pass Wide Power-Drift Hairpins & Second Tunnel
-            ( 88.0, -134.0, -6.0, -1, "Myogi Hairpin 1 (Left)", True, None),       # h=-66
-            (145.0,    0.0, -5.8,  0, "Mid-Pass Blast", False, None),              # h=-66
-            ( 88.0,  134.0, -6.0,  1, "Myogi Hairpin 2 (Right)", True, None),      # h=+68
-            (130.0,    0.0, -5.6,  0, "GT-R Power Straight", False, None),         # h=+68
-            (110.0,  -68.0, -5.4, -1, "Fast Sweep Left", False, None),             # h=0
-            (125.0,    0.0, -5.2,  0, "Myogi Rock Tunnel 2", False, "tunnel"),     # h=0
-            (110.0,  -56.0, -5.4, -1, "Tunnel Exit Left", False, None),            # h=-56
-            (115.0,   62.0, -5.4,  1, "Wide Canyon Right", False, None),           # h=+6
-            (130.0,    0.0, -5.0,  0, "High-Speed Ridge Run", False, None),        # h=+6
+            # Sector 2: Twin Wide Hairpins -> High-Speed S-Flick -> Curved Tunnel 2 -> Long 115° Power Drift!
+            ( 84.0, -134.0, -6.0, -1, "Myogi Hairpin 1 (Left)", True, None),          # h=-66
+            (140.0,    0.0, -5.8,  0, "Mid-Pass Blast", False, None),                 # h=-66
+            ( 84.0,  134.0, -6.0,  1, "Myogi Hairpin 2 (Right)", True, None),         # h=+68
+            (120.0,    0.0, -5.6,  0, "GT-R Power Straight", False, None),            # h=+68
+            ( 58.0,  -98.0, -5.6, -1, "GT-R 100° Brake Left!", False, None),          # h=-30 (R~23m, ~68km/h!)
+            (118.0,   36.0, -5.2,  1, "Myogi Curved Tunnel 2", False, "tunnel"),      # h=+6
+            ( 62.0,  -72.0, -5.4, -1, "Tunnel Exit Sweeper Left", False, None),       # h=-66 (R~33m, 82km/h!)
+            (108.0,  122.0, -5.6,  1, "Canyon 122° Power Drift!", False, None),       # h=+56 (R~34m, huge sustained 85km/h drift!)
+            ( 54.0,  -56.0, -5.2, -1, "Bridge Approach Left", False, None),           # h=0   (R~37m)
 
-            # Sector 3: Lower Crimson Bridge, Power-Drift Hairpins 3-4 & Finish Blast
-            (140.0,    0.0, -4.6,  0, "Crimson Truss Bridge 2", False, "bridge"),  # h=+6
-            (110.0,   62.0, -5.4,  1, "Lower Sweeper Right", False, None),         # h=+68
-            ( 88.0, -134.0, -6.0, -1, "Myogi Hairpin 3 (Left)", True, None),       # h=-66
-            (140.0,    0.0, -5.8,  0, "Lower Canyon Chute", False, None),          # h=-66
-            ( 88.0,  134.0, -6.0,  1, "Myogi Hairpin 4 (Right)", True, None),      # h=+68
-            (125.0,    0.0, -5.4,  0, "Nightkids Sprint", False, None),            # h=+68
-            (108.0,  -72.0, -5.2, -1, "Fast Double-Apex Left", False, None),       # h=-4
-            (105.0,   56.0, -5.0,  1, "S-Chicane Right", False, None),             # h=+52
-            (105.0,  -52.0, -4.8, -1, "S-Chicane Left", False, None),              # h=0
-            (110.0,   44.0, -4.4,  1, "Final Sweeper Right", False, None),         # h=+44
-            (105.0,  -44.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
-            (185.0,    0.0, -3.0,  0, "Myogi Finish Blast", False, None),          # h=0
+            # Sector 3: Crimson Bridge 2 -> Fast Hairpins 3-4 -> High-Speed Chicane Finale!
+            (135.0,    0.0, -4.6,  0, "Crimson Truss Bridge 2", False, "bridge"),     # h=0
+            ( 52.0,   68.0, -5.6,  1, "Lower Bridge Exit Right!", False, None),       # h=+68 (R~30m!)
+            ( 82.0, -134.0, -6.0, -1, "Myogi Hairpin 3 (Left)", True, None),          # h=-66
+            (135.0,    0.0, -5.8,  0, "Lower Canyon Chute", False, None),             # h=-66
+            ( 82.0,  134.0, -6.0,  1, "Myogi Hairpin 4 (Right)", True, None),         # h=+68
+            (115.0,    0.0, -5.4,  0, "Nightkids Sprint", False, None),               # h=+68
+            ( 56.0, -104.0, -5.4, -1, "Double-Apex Brake Left", False, None),         # h=-36 (R~21m, hard brake!)
+            ( 48.0,   92.0, -5.2,  1, "High-Speed Chicane Right", False, None),       # h=+56 (R~20m!)
+            ( 56.0,  -88.0, -4.8, -1, "High-Speed Chicane Left", False, None),        # h=-32 (R~25m!)
+            ( 72.0,   62.0, -4.4,  1, "Final Sweeper Right", False, None),            # h=+30 (R~45m, 95km/h!)
+            ( 74.0,  -30.0, -4.0, -1, "Final Flat-Out Left", False, None),            # h=0
+            (180.0,    0.0, -3.0,  0, "Myogi Finish Blast", False, None),             # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 4. MT. AKAGI DOWNHILL (赤城山 下坡 — REDSUNS HOME STAGE) — ~4.20 km
+    # 4. MT. AKAGI DOWNHILL (赤城山 下坡 — REDSUNS) — Asymmetric S-Combos, 90° Ridge Bends & 6 Hairpins
     # --------------------------------------------------------------------------
     {
         "id": "akagi",
@@ -319,58 +328,59 @@ MAPS = [
         "palette": {
             "cliff": (0.066, 0.088, 0.082, 1.0),
             "peak": (0.038, 0.062, 0.064, 1.0),
-            "foliage_a": (0.028, 0.082, 0.058, 1.0), # Deep Akagi emerald cedar!
+            "foliage_a": (0.028, 0.082, 0.058, 1.0),
             "foliage_b": (0.044, 0.105, 0.068, 1.0),
-            "lamp_emit": (1.0, 0.88, 0.56, 1.0),     # Warm halogen gold-white!
-            "struct_color": (0.28, 0.16, 0.18, 1.0), # RedSuns burgundy steel!
+            "lamp_emit": (1.0, 0.88, 0.56, 1.0),
+            "struct_color": (0.28, 0.16, 0.18, 1.0),
             "sector_emit": (0.98, 0.25, 0.36, 1.0),
         },
         "segments": [
-            # Sector 1: Onuma Summit & High-Speed Rhythmic S-Curves
-            (135.0,    0.0, -4.8,  0, "Onuma Summit Start", False, None),          # h=0
-            ( 95.0,  -54.0, -5.6, -1, "RedSuns Opener Left", False, None),         # h=-54
-            ( 95.0,   60.0, -5.8,  1, "Onuma Ridge Right", False, None),           # h=+6
-            (115.0,    0.0, -5.8,  0, "Akagi Summit Tunnel", False, "tunnel"),     # h=+6
-            ( 96.0,   58.0, -6.2,  1, "Fast Crest Right", False, None),            # h=+64
-            ( 98.0,  -66.0, -6.4, -1, "RX-7 Rhythm Left", False, None),            # h=-2
-            (110.0,    0.0, -6.4,  0, "Upper Forest Straight", False, None),       # h=-2
-            ( 95.0,   72.0, -6.6,  1, "Technical Approach Right", False, None),     # h=+70
-            (110.0,    0.0, -6.6,  0, "RedSuns Entry Straight", False, None),      # h=+70
+            # Sector 1: Onuma Summit -> Asymmetric Fast-to-Tight S -> Curved Summit Tunnel -> Decreasing-Radius Ridge!
+            (130.0,    0.0, -4.8,  0, "Onuma Summit Start", False, None),             # h=0
+            ( 68.0,  -62.0, -5.6, -1, "RedSuns Fast Left", False, None),              # h=-62 (R~43m, 92km/h)
+            ( 54.0,  104.0, -6.2,  1, "Onuma Tight 104° Right!", False, None),        # h=+42 (R~20m, ~64km/h brake!)
+            ( 46.0,  -42.0, -5.8, -1, "Tunnel Alignment Left", False, None),          # h=0
+            (110.0,  -52.0, -5.8, -1, "Akagi Curved Summit Tunnel", False, "tunnel"), # h=-52 (Curved tunnel!)
+            ( 56.0,  108.0, -6.4,  1, "RX-7 Square 108° Right!", False, None),        # h=+56 (R~20m, sudden brake!)
+            ( 46.0,  -84.0, -6.4, -1, "Forest Rhythm Left", False, None),             # h=-28 (R~21m!)
+            ( 50.0,   42.0, -6.4,  1, "Ridge Fast Entry Right", False, None),         # h=+14 (Decreasing radius!)
+            ( 40.0,   56.0, -6.8,  1, "Ridge Tight Apex Right!", False, None),        # h=+70 (R~27m!)
+            (105.0,    0.0, -6.6,  0, "RedSuns Entry Straight", False, None),         # h=+70
 
-            # Sector 2: Upper RedSuns Hairpin Complex (Hairpins 1-3) & Snow Shed
-            ( 76.0, -140.0, -7.0, -1, "Akagi Hairpin 1 (Left)", True, None),       # h=-70
-            (125.0,    0.0, -6.6,  0, "RedSuns Chute 1-2", False, None),           # h=-70
-            ( 76.0,  140.0, -7.0,  1, "Akagi Hairpin 2 (Right)", True, None),      # h=+70
-            (125.0,    0.0, -6.6,  0, "RedSuns Chute 2-3", False, None),           # h=+70
-            ( 76.0, -140.0, -7.0, -1, "Akagi Hairpin 3 (Left)", True, None),       # h=-70
-            (115.0,    0.0, -6.4,  0, "Mid-Pass Gallery Approach", False, None),   # h=-70
-            ( 92.0,   70.0, -6.2,  1, "Gallery Entry Right", False, None),         # h=0
-            (105.0,    0.0, -6.0,  0, "Akagi Avalanche Shed", False, "snowshed"),  # h=0
-            ( 92.0,  -56.0, -6.2, -1, "Mid-Mountain Esses Left", False, None),     # h=-56
-            ( 94.0,   62.0, -6.2,  1, "Mid-Mountain Esses Right", False, None),    # h=+6
-            (120.0,    0.0, -5.6,  0, "RedSuns Valley Bridge", False, "bridge"),   # h=+6
+            # Sector 2: Hairpins 1-3 -> Curved Snow Shed -> Rapid S-Chicane -> Valley Bridge!
+            ( 74.0, -140.0, -7.0, -1, "Akagi Hairpin 1 (Left)", True, None),          # h=-70
+            (122.0,    0.0, -6.6,  0, "RedSuns Chute 1-2", False, None),              # h=-70
+            ( 70.0,  142.0, -7.2,  1, "Akagi Hairpin 2 (Tight Right)", True, None),   # h=+72
+            (122.0,    0.0, -6.6,  0, "RedSuns Chute 2-3", False, None),              # h=+72
+            ( 72.0, -142.0, -7.0, -1, "Akagi Hairpin 3 (Left)", True, None),          # h=-70
+            (110.0,    0.0, -6.4,  0, "Gallery Approach", False, None),               # h=-70
+            ( 50.0,   70.0, -6.2,  1, "Gallery Tight Entry Right", False, None),      # h=0   (R~27m!)
+            (102.0,   44.0, -6.0,  1, "Akagi Curved Snow Shed", False, "snowshed"),   # h=+44
+            # Rapid 3-flick Mid-Mountain Esses!
+            ( 46.0,  -98.0, -6.4, -1, "Mid-Pass Blind Left!", False, None),           # h=-54 (R~18m, tight!)
+            ( 48.0,   92.0, -6.4,  1, "Mid-Pass Flick Right", False, None),           # h=+38 (R~20m!)
+            ( 46.0,  -38.0, -6.0, -1, "Bridge Setup Left", False, None),              # h=0
+            (120.0,    0.0, -5.6,  0, "RedSuns Valley Bridge", False, "bridge"),      # h=0
 
-            # Sector 3: Lower Technical Hairpins (4-6) & Precision Finish
-            ( 92.0,   64.0, -6.4,  1, "Lower Ridge Entry Right", False, None),     # h=+70
-            (105.0,    0.0, -6.6,  0, "Lower Hairpin Approach", False, None),      # h=+70
-            ( 76.0, -140.0, -7.2, -1, "Akagi Hairpin 4 (Left)", True, None),       # h=-70
-            (125.0,    0.0, -6.6,  0, "RedSuns Chute 4-5", False, None),           # h=-70
-            ( 76.0,  140.0, -7.2,  1, "Akagi Hairpin 5 (Right)", True, None),      # h=+70
-            (125.0,    0.0, -6.6,  0, "RedSuns Chute 5-6", False, None),           # h=+70
-            ( 76.0, -138.0, -7.0, -1, "Akagi Hairpin 6 (Left)", True, None),       # h=-68
-            (115.0,    0.0, -6.2,  0, "Lower Forest Straight", False, None),       # h=-68
-            ( 94.0,   68.0, -5.8,  1, "Fast Exit Sweeper Right", False, None),     # h=0
-            ( 92.0,  -52.0, -5.4, -1, "Keisuke Fast Left", False, None),           # h=-52
-            ( 94.0,   52.0, -5.2,  1, "Ryosuke Final Right", False, None),         # h=0
-            (110.0,    0.0, -4.6,  0, "Shrine Approach", False, None),             # h=0
-            ( 88.0,   42.0, -4.4,  1, "Final Kink Right", False, None),            # h=+42
-            ( 88.0,  -42.0, -4.0, -1, "Final Exit Left", False, None),             # h=0
-            (175.0,    0.0, -3.2,  0, "Akagi Finish Straight", False, None),       # h=0
+            # Sector 3: Bridge Exit Brake -> Hairpins 4-6 -> Long Sweeping Drift & Final Chicane!
+            ( 50.0,   70.0, -6.4,  1, "Lower Ridge 70° Right!", False, None),         # h=+70 (R~27m!)
+            (100.0,    0.0, -6.6,  0, "Lower Hairpin Approach", False, None),         # h=+70
+            ( 72.0, -140.0, -7.2, -1, "Akagi Hairpin 4 (Left)", True, None),          # h=-70
+            (122.0,    0.0, -6.6,  0, "RedSuns Chute 4-5", False, None),              # h=-70
+            ( 70.0,  142.0, -7.2,  1, "Akagi Hairpin 5 (Right)", True, None),         # h=+72
+            (122.0,    0.0, -6.6,  0, "RedSuns Chute 5-6", False, None),              # h=+72
+            ( 72.0, -140.0, -7.0, -1, "Akagi Hairpin 6 (Left)", True, None),          # h=-68
+            (110.0,    0.0, -6.2,  0, "Lower Forest Straight", False, None),          # h=-68
+            (102.0,  118.0, -5.8,  1, "Keisuke Long Drift Right", False, None),       # h=+50 (R~33m, sustained 82km/h drift!)
+            ( 50.0,  -92.0, -5.6, -1, "Ryosuke 92° Brake Left", False, None),         # h=-42 (R~21m!)
+            ( 52.0,   82.0, -5.2,  1, "Shrine Tight Right", False, None),             # h=+40 (R~25m!)
+            ( 48.0,  -40.0, -4.6, -1, "Final Kink Left", False, None),                # h=0
+            (170.0,    0.0, -3.2,  0, "Akagi Finish Straight", False, None),          # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 5. USUI PASS — CORNER C-121 (碓冰峠 — IMPACT BLUE) — ~4.05 km
+    # 5. USUI PASS — CORNER C-121 (碓冰峠 — IMPACT BLUE) — Non-Stop Technical Canyon Chains & Legendary C-121!
     # --------------------------------------------------------------------------
     {
         "id": "usui",
@@ -380,7 +390,7 @@ MAPS = [
         "json_name": "track_usui.json",
         "legacy_json": None,
         "banner_tex": "usui_banner.png",
-        "road_half_width": 4.8,  # Narrower technical 9.6m Impact Blue canyon road!
+        "road_half_width": 4.8,
         "gutter_width": 0.66,
         "gutter_depth": 0.13,
         "start_z": 258.0,
@@ -388,57 +398,59 @@ MAPS = [
         "palette": {
             "cliff": (0.062, 0.078, 0.094, 1.0),
             "peak": (0.036, 0.056, 0.076, 1.0),
-            "foliage_a": (0.028, 0.072, 0.074, 1.0), # Misty deep teal-pine!
+            "foliage_a": (0.028, 0.072, 0.074, 1.0),
             "foliage_b": (0.040, 0.092, 0.088, 1.0),
-            "lamp_emit": (0.68, 0.94, 1.0, 1.0),     # Impact Blue cool cyan-white glow!
-            "struct_color": (0.36, 0.16, 0.12, 1.0), # Iconic brick-red Megane-Bashi!
+            "lamp_emit": (0.68, 0.94, 1.0, 1.0),
+            "struct_color": (0.36, 0.16, 0.12, 1.0),
             "sector_emit": (0.16, 0.85, 0.96, 1.0),
         },
         "segments": [
-            # Sector 1: Karuizawa Flowing Corner-to-Corner Ridge & Brick Tunnel
-            (125.0,    0.0, -4.4,  0, "Karuizawa Start", False, None),             # h=0
-            ( 86.0,   58.0, -5.2,  1, "Corner C-184 Right", False, None),          # h=+58
-            ( 86.0,  -66.0, -5.4, -1, "Corner C-178 Left", False, None),           # h=-8
-            ( 86.0,   64.0, -5.6,  1, "Corner C-172 Right", False, None),          # h=+56
-            ( 86.0,  -56.0, -5.6, -1, "Corner C-166 Left", False, None),           # h=0
-            (110.0,    0.0, -5.6,  0, "Usui Brick Tunnel", False, "tunnel"),       # h=0
-            ( 88.0,  -58.0, -5.8, -1, "Misty Esses Left", False, None),            # h=-58
-            ( 90.0,   62.0, -6.0,  1, "Misty Esses Right", False, None),           # h=+4
-            ( 88.0,   64.0, -6.0,  1, "Canyon Entry Right", False, None),          # h=+68
-            (105.0,    0.0, -5.8,  0, "Megane-Bashi Approach", False, None),       # h=+68
+            # Sector 1: Relentless Corner-to-Corner Karuizawa Canyon (NO easy flat-out sections!)
+            (120.0,    0.0, -4.4,  0, "Karuizawa Start", False, None),                # h=0
+            ( 54.0,   68.0, -5.4,  1, "Corner C-184 Right", False, None),             # h=+68 (R~30m, 78km/h!)
+            ( 52.0, -108.0, -5.8, -1, "Corner C-180 Tight Left!", False, None),       # h=-40 (R~19m, hard brake!)
+            ( 48.0,   92.0, -5.8,  1, "Corner C-175 Elbow Right", False, None),       # h=+52 (R~20m!)
+            ( 44.0,  -84.0, -5.8, -1, "Corner C-171 Flick Left", False, None),        # h=-32 (R~20m!)
+            ( 46.0,   32.0, -5.6,  1, "Tunnel Entry Kink", False, None),              # h=0
+            (108.0,  -48.0, -5.6, -1, "Usui Curved Brick Tunnel", False, "tunnel"),   # h=-48 (Curved brick tunnel!)
+            ( 52.0,   96.0, -6.2,  1, "Misty 96° Right!", False, None),               # h=+48 (R~21m!)
+            ( 46.0,  -86.0, -6.2, -1, "Misty Canyon Left", False, None),              # h=-38 (R~21m!)
+            ( 54.0,  106.0, -6.2,  1, "Megane-Bashi Setup Right", False, None),       # h=+68 (R~20m!)
+            (100.0,    0.0, -5.8,  0, "Megane-Bashi Approach", False, None),          # h=+68
 
-            # Sector 2: Megane-Bashi Bridge & Flowing Technical Hairpins (1-4)
-            (120.0,    0.0, -5.0,  0, "Megane-Bashi Bridge", False, "bridge"),     # h=+68
-            ( 74.0, -138.0, -6.6, -1, "Usui Hairpin 1 (Left)", True, None),        # h=-70
-            (115.0,    0.0, -6.2,  0, "Canyon Chute 1-2", False, None),            # h=-70
-            ( 74.0,  140.0, -6.6,  1, "Usui Hairpin 2 (Right)", True, None),       # h=+70
-            (115.0,    0.0, -6.2,  0, "Canyon Chute 2-3", False, None),            # h=+70
-            ( 74.0, -140.0, -6.6, -1, "Usui Hairpin 3 (Left)", True, None),        # h=-70
-            (115.0,    0.0, -6.2,  0, "Canyon Chute 3-4", False, None),            # h=-70
-            ( 74.0,  138.0, -6.6,  1, "Usui Hairpin 4 (Right)", True, None),       # h=+68
-            (105.0,    0.0, -6.0,  0, "Canyon Gallery Approach", False, None),     # h=+68
-            ( 88.0,  -68.0, -5.8, -1, "Gallery Entry Left", False, None),          # h=0
-            ( 98.0,    0.0, -5.8,  0, "Usui Snow Gallery", False, "snowshed"),     # h=0
+            # Sector 2: Megane-Bashi Bridge -> 4 Technical Hairpins -> Curved Snow Gallery!
+            (118.0,    0.0, -5.0,  0, "Megane-Bashi Bridge", False, "bridge"),        # h=+68
+            ( 72.0, -138.0, -6.6, -1, "Usui Hairpin 1 (Left)", True, None),           # h=-70
+            (112.0,    0.0, -6.2,  0, "Canyon Chute 1-2", False, None),               # h=-70
+            ( 68.0,  142.0, -6.8,  1, "Usui Hairpin 2 (Tight Right)", True, None),    # h=+72
+            (112.0,    0.0, -6.2,  0, "Canyon Chute 2-3", False, None),               # h=+72
+            ( 68.0, -142.0, -6.8, -1, "Usui Hairpin 3 (Tight Left)", True, None),     # h=-70
+            (112.0,    0.0, -6.2,  0, "Canyon Chute 3-4", False, None),               # h=-70
+            ( 72.0,  138.0, -6.6,  1, "Usui Hairpin 4 (Right)", True, None),          # h=+68
+            (102.0,    0.0, -6.0,  0, "Gallery Approach", False, None),               # h=+68
+            ( 50.0,  -68.0, -5.8, -1, "Gallery Tight Left", False, None),             # h=0   (R~28m!)
+            ( 96.0,  -46.0, -5.8, -1, "Usui Curved Snow Gallery", False, "snowshed"), # h=-46
 
-            # Sector 3: Legendary Corner C-121 & Lower Impact Blue Sprint
-            ( 88.0,  -56.0, -5.8, -1, "C-124 Setup Left", False, None),            # h=-56
-            (110.0,    0.0, -6.0,  0, "C-121 High-Speed Approach", False, None),   # h=-56
-            (102.0,  124.0, -6.4,  1, "CORNER C-121 (Right!)", True, None),        # h=+68 (Signature high-speed drift bend!)
-            (120.0,    0.0, -6.0,  0, "C-121 Exit Straight", False, None),         # h=+68
-            ( 74.0, -138.0, -6.6, -1, "Usui Hairpin 5 (Left)", True, None),        # h=-70
-            (115.0,    0.0, -6.0,  0, "Lower Chute 5-6", False, None),             # h=-70
-            ( 74.0,  138.0, -6.4,  1, "Usui Hairpin 6 (Right)", True, None),       # h=+68
-            (105.0,    0.0, -5.6,  0, "Lower Bridge Approach", False, None),       # h=+68
-            ( 86.0,  -68.0, -5.2, -1, "Bridge Turn-In Left", False, None),         # h=0
-            (115.0,    0.0, -4.8,  0, "Lower Usui Bridge", False, "bridge"),       # h=0
-            ( 86.0,   52.0, -4.8,  1, "Impact Blue Right", False, None),           # h=+52
-            ( 86.0,  -52.0, -4.4, -1, "Final Canyon Left", False, None),           # h=0
-            (165.0,    0.0, -3.2,  0, "Yokokawa Finish", False, None),             # h=0
+            # Sector 3: LEGENDARY CORNER C-121 (Long 116° High-Speed Drift!) -> Hairpins 5-6 -> Final Chicane!
+            (108.0,    0.0, -6.0,  0, "C-121 High-Speed Approach", False, None),      # h=-46
+            (110.0,  116.0, -6.4,  1, "CORNER C-121 (Right!)", True, None),           # h=+70 (R~37m: legendary 88km/h drift!)
+            (118.0,    0.0, -6.0,  0, "C-121 Exit Straight", False, None),            # h=+70
+            ( 70.0, -140.0, -6.6, -1, "Usui Hairpin 5 (Left)", True, None),           # h=-70
+            (112.0,    0.0, -6.0,  0, "Lower Chute 5-6", False, None),                # h=-70
+            ( 70.0,  138.0, -6.4,  1, "Usui Hairpin 6 (Right)", True, None),          # h=+68
+            (100.0,    0.0, -5.6,  0, "Lower Bridge Approach", False, None),          # h=+68
+            ( 48.0,  -68.0, -5.4, -1, "Bridge Turn-In Left!", False, None),           # h=0   (R~27m!)
+            (115.0,    0.0, -4.8,  0, "Lower Usui Bridge", False, "bridge"),          # h=0
+            # Final decreasing-radius S-chicane!
+            ( 54.0,   64.0, -5.2,  1, "Impact Blue Fast Right", False, None),         # h=+64 (R~33m!)
+            ( 48.0, -104.0, -5.2, -1, "Final Canyon 104° Left!", False, None),        # h=-40 (R~18m, brake!)
+            ( 46.0,   40.0, -4.4,  1, "Yokokawa Exit Right", False, None),            # h=0
+            (160.0,    0.0, -3.2,  0, "Yokokawa Finish", False, None),                # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 6. HAPPOGAHARA TOUGE (八方原 — TODO SCHOOL) — ~3.92 km
+    # 6. HAPPOGAHARA TOUGE (八方原 — TODO SCHOOL) — Narrow 9.4m Blind Chicanes, 95° Elbows & 7 Hairpins
     # --------------------------------------------------------------------------
     {
         "id": "happogahara",
@@ -448,7 +460,7 @@ MAPS = [
         "json_name": "track_happogahara.json",
         "legacy_json": None,
         "banner_tex": "happogahara_banner.png",
-        "road_half_width": 4.7,  # Tight 9.4m Todo School technical proving ground!
+        "road_half_width": 4.7,
         "gutter_width": 0.66,
         "gutter_depth": 0.14,
         "start_z": 276.0,
@@ -456,55 +468,56 @@ MAPS = [
         "palette": {
             "cliff": (0.074, 0.068, 0.098, 1.0),
             "peak": (0.048, 0.040, 0.076, 1.0),
-            "foliage_a": (0.036, 0.060, 0.072, 1.0), # Deep highland spruce!
+            "foliage_a": (0.036, 0.060, 0.072, 1.0),
             "foliage_b": (0.052, 0.074, 0.088, 1.0),
-            "lamp_emit": (0.90, 0.86, 1.0, 1.0),     # Crisp violet-white silver lamps!
+            "lamp_emit": (0.90, 0.86, 1.0, 1.0),
             "struct_color": (0.24, 0.20, 0.30, 1.0),
             "sector_emit": (0.68, 0.42, 1.0, 1.0),
         },
         "segments": [
-            # Sector 1: Todo School Summit Sprint & Rapid Chicanes
-            (125.0,    0.0, -4.8,  0, "Todo School Start", False, None),           # h=0
-            ( 82.0,  -56.0, -5.8, -1, "Blind Chicane Left", False, None),          # h=-56
-            ( 84.0,   64.0, -6.0,  1, "Blind Chicane Right", False, None),         # h=+8
-            ( 84.0,  -62.0, -6.2, -1, "EK9 Rhythm Left", False, None),             # h=-54
-            ( 86.0,   54.0, -6.2,  1, "EK9 Rhythm Right", False, None),            # h=0
-            (110.0,    0.0, -6.2,  0, "Happogahara Tunnel", False, "tunnel"),      # h=0
-            ( 86.0,   70.0, -6.6,  1, "Crest Sweeper Right", False, None),         # h=+70
-            (105.0,    0.0, -6.8,  0, "Switchback Approach", False, None),         # h=+70
+            # Sector 1: Todo School Narrow Blind Chicanes (60-72 km/h rapid flicks!) -> Curved Tunnel
+            (120.0,    0.0, -4.8,  0, "Todo School Start", False, None),              # h=0
+            ( 48.0,  -66.0, -6.0, -1, "Blind Chicane Left 1", False, None),           # h=-66 (R~28m!)
+            ( 52.0,  112.0, -6.4,  1, "Blind 112° Right!", False, None),              # h=+46 (R~18m, hard brake!)
+            ( 46.0,  -98.0, -6.4, -1, "EK9 Tight Flick Left", False, None),           # h=-52 (R~18m!)
+            ( 44.0,   52.0, -6.2,  1, "EK9 Exit Right", False, None),                 # h=0
+            (108.0,   48.0, -6.2,  1, "Happogahara Curved Tunnel", False, "tunnel"),  # h=+48
+            ( 48.0,  -94.0, -6.8, -1, "Tunnel Exit Trap Left!", False, None),         # h=-46 (R~20m!)
+            ( 58.0,  116.0, -6.8,  1, "Crest 116° Right!", False, None),              # h=+70 (R~19m!)
+            (100.0,    0.0, -6.8,  0, "Switchback Approach", False, None),            # h=+70
 
-            # Sector 2: Double-Switchback Gauntlet (Hairpins 1-4) & Snow Shed
-            ( 72.0, -140.0, -7.2, -1, "Todo Hairpin 1 (Left)", True, None),        # h=-70
-            (112.0,    0.0, -6.8,  0, "Highland Chute 1-2", False, None),          # h=-70
-            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 2 (Right)", True, None),       # h=+70
-            (112.0,    0.0, -6.8,  0, "Highland Chute 2-3", False, None),          # h=+70
-            ( 72.0, -140.0, -7.4, -1, "Todo Hairpin 3 (Left)", True, None),        # h=-70
-            (112.0,    0.0, -6.8,  0, "Highland Chute 3-4", False, None),          # h=-70
-            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 4 (Right)", True, None),       # h=+70
-            (108.0,    0.0, -6.6,  0, "Mid-Pass Straight", False, None),           # h=+70
-            ( 86.0,  -70.0, -6.4, -1, "Shed Turn-In Left", False, None),           # h=0
-            (100.0,    0.0, -6.4,  0, "Todo Concrete Snow Shed", False, "snowshed"), # h=0
-            ( 84.0,   58.0, -6.4,  1, "Technical Esses Right", False, None),       # h=+58
-            ( 84.0,  -58.0, -6.4, -1, "Technical Esses Left", False, None),        # h=0
+            # Sector 2: Double-Switchback Gauntlet (Hairpins 1-4) -> Curved Snow Shed -> Rapid S-Flick!
+            ( 68.0, -140.0, -7.2, -1, "Todo Hairpin 1 (Left)", True, None),           # h=-70
+            (110.0,    0.0, -6.8,  0, "Highland Chute 1-2", False, None),             # h=-70
+            ( 66.0,  142.0, -7.4,  1, "Todo Hairpin 2 (Tight Right)", True, None),    # h=+72
+            (110.0,    0.0, -6.8,  0, "Highland Chute 2-3", False, None),             # h=+72
+            ( 66.0, -142.0, -7.4, -1, "Todo Hairpin 3 (Tight Left)", True, None),     # h=-70
+            (110.0,    0.0, -6.8,  0, "Highland Chute 3-4", False, None),             # h=-70
+            ( 68.0,  140.0, -7.4,  1, "Todo Hairpin 4 (Right)", True, None),          # h=+70
+            (104.0,    0.0, -6.6,  0, "Mid-Pass Straight", False, None),              # h=+70
+            ( 48.0,  -70.0, -6.6, -1, "Shed Brake Left!", False, None),               # h=0   (R~26m!)
+            ( 98.0,   44.0, -6.4,  1, "Todo Curved Snow Shed", False, "snowshed"),    # h=+44
+            ( 46.0,  -94.0, -6.6, -1, "Technical Flick Left", False, None),           # h=-50 (R~19m!)
+            ( 44.0,   50.0, -6.2,  1, "Bridge Setup Right", False, None),             # h=0
 
-            # Sector 3: Ravine Bridge & Lower Hairpins (5-7) to School Gate Finish
-            (115.0,    0.0, -5.6,  0, "Happogahara Ravine Bridge", False, "bridge"), # h=0
-            ( 86.0,   70.0, -6.6,  1, "Ravine Exit Right", False, None),           # h=+70
-            ( 72.0, -140.0, -7.4, -1, "Todo Hairpin 5 (Left)", True, None),        # h=-70
-            (115.0,    0.0, -6.8,  0, "Ravine Chute 5-6", False, None),            # h=-70
-            ( 72.0,  140.0, -7.4,  1, "Todo Hairpin 6 (Right)", True, None),       # h=+70
-            (115.0,    0.0, -6.8,  0, "Ravine Chute 6-7", False, None),            # h=+70
-            ( 72.0, -138.0, -7.2, -1, "Todo Hairpin 7 (Left)", True, None),        # h=-68
-            (110.0,    0.0, -6.2,  0, "Final Forest Chute", False, None),          # h=-68
-            ( 86.0,   68.0, -5.8,  1, "Blind Exit Right", False, None),            # h=0
-            ( 84.0,  -54.0, -5.4, -1, "Final S-Left", False, None),                # h=-54
-            ( 84.0,   54.0, -5.0,  1, "Final S-Right", False, None),               # h=0
-            (165.0,    0.0, -3.4,  0, "School Gate Finish", False, None),          # h=0
+            # Sector 3: Ravine Bridge -> Hairpins 5-7 -> Final Decreasing-Radius Chicane!
+            (115.0,    0.0, -5.6,  0, "Happogahara Ravine Bridge", False, "bridge"),  # h=0
+            ( 48.0,   70.0, -6.8,  1, "Ravine Exit Tight Right!", False, None),       # h=+70 (R~26m!)
+            ( 68.0, -140.0, -7.4, -1, "Todo Hairpin 5 (Left)", True, None),           # h=-70
+            (112.0,    0.0, -6.8,  0, "Ravine Chute 5-6", False, None),               # h=-70
+            ( 66.0,  142.0, -7.4,  1, "Todo Hairpin 6 (Tight Right)", True, None),    # h=+72
+            (112.0,    0.0, -6.8,  0, "Ravine Chute 6-7", False, None),               # h=+72
+            ( 68.0, -140.0, -7.2, -1, "Todo Hairpin 7 (Left)", True, None),           # h=-68
+            (105.0,    0.0, -6.2,  0, "Final Forest Chute", False, None),             # h=-68
+            ( 54.0,  108.0, -6.2,  1, "Blind 108° Right!", False, None),              # h=+40 (R~19m!)
+            ( 48.0,  -88.0, -5.8, -1, "Final Chicane Left", False, None),             # h=-48 (R~21m!)
+            ( 46.0,   48.0, -5.0,  1, "School Gate Exit Right", False, None),         # h=0
+            (160.0,    0.0, -3.4,  0, "School Gate Finish", False, None),             # h=0
         ],
     },
 
     # --------------------------------------------------------------------------
-    # 7. TSUBAKI LINE — FINAL STAGE (箱根 椿線 下坡) — ~4.50 km
+    # 7. TSUBAKI LINE — FINAL STAGE (箱根 椿線 下坡) — Ultimate Mix of EVERY Corner Archetype!
     # --------------------------------------------------------------------------
     {
         "id": "tsubaki",
@@ -522,56 +535,58 @@ MAPS = [
         "palette": {
             "cliff": (0.068, 0.080, 0.088, 1.0),
             "peak": (0.036, 0.048, 0.066, 1.0),
-            "foliage_a": (0.026, 0.068, 0.056, 1.0), # Hakone dark cypress!
+            "foliage_a": (0.026, 0.068, 0.056, 1.0),
             "foliage_b": (0.044, 0.086, 0.064, 1.0),
-            "lamp_emit": (1.0, 0.80, 0.36, 1.0),     # Warm Hakone amber-gold!
+            "lamp_emit": (1.0, 0.80, 0.36, 1.0),
             "struct_color": (0.24, 0.25, 0.28, 1.0),
             "sector_emit": (0.98, 0.76, 0.18, 1.0),
         },
         "segments": [
-            # Sector 1: Daikanzan Summit Panoramic Descent & Hakone Tunnel 1
-            (145.0,    0.0, -4.6,  0, "Daikanzan Summit Start", False, None),      # h=0
-            (105.0,   52.0, -5.4,  1, "Panoramic Right", False, None),             # h=+52
-            (105.0,  -58.0, -5.8, -1, "Hakone Ridge Left", False, None),           # h=-6
-            (125.0,    0.0, -5.8,  0, "Hakone Mountain Tunnel 1", False, "tunnel"),# h=-6
-            (100.0,   64.0, -6.2,  1, "Cypress Sweeper Right", False, None),       # h=+58
-            (102.0,  -62.0, -6.4, -1, "Final Stage S-Left", False, None),          # h=-4
-            (120.0,    0.0, -6.0,  0, "Tsubaki Gorge Bridge", False, "bridge"),    # h=-4
-            ( 98.0,   74.0, -6.6,  1, "Gorge Exit Right", False, None),            # h=+70
-            (115.0,    0.0, -6.6,  0, "Upper Hairpin Approach", False, None),      # h=+70
+            # Sector 1: Daikanzan Fast Sweeper -> Decreasing Trap -> Curved Tunnel 1 -> Gorge Bridge!
+            (140.0,    0.0, -4.6,  0, "Daikanzan Summit Start", False, None),         # h=0
+            ( 74.0,   64.0, -5.6,  1, "Panoramic Fast Right", False, None),           # h=+64 (R~45m, 95km/h)
+            ( 54.0, -104.0, -6.2, -1, "Hakone 104° Brake Left!", False, None),        # h=-40 (R~20m, hard brake!)
+            (120.0,   46.0, -5.8,  1, "Hakone Curved Tunnel 1", False, "tunnel"),     # h=+6  (Curved tunnel!)
+            # Decreasing-radius Cypress right (fast entry -> tight apex!)
+            ( 54.0,   32.0, -6.2,  1, "Cypress Fast Entry", False, None),             # h=+38
+            ( 40.0,   34.0, -6.6,  1, "Cypress Tightening Right!", False, None),      # h=+72 (Decreasing!)
+            ( 52.0,  -72.0, -6.4, -1, "Gorge Bridge Setup Left", False, None),        # h=0   (R~28m!)
+            (120.0,    0.0, -6.0,  0, "Tsubaki Gorge Bridge", False, "bridge"),       # h=0
+            ( 50.0,   70.0, -6.6,  1, "Gorge Exit Tight Right!", False, None),        # h=+70 (R~27m!)
+            (110.0,    0.0, -6.6,  0, "Upper Hairpin Approach", False, None),         # h=+70
 
-            # Sector 2: Mid-Pass Hairpin Chain (1-4) & Hakone Snow Shed
-            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 1 (Left)", True, None),     # h=-70
-            (125.0,    0.0, -6.6,  0, "Hakone Chute 1-2", False, None),            # h=-70
-            ( 76.0,  140.0, -7.2,  1, "Tsubaki Hairpin 2 (Right)", True, None),    # h=+70
-            (125.0,    0.0, -6.6,  0, "Hakone Chute 2-3", False, None),            # h=+70
-            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 3 (Left)", True, None),     # h=-70
-            (125.0,    0.0, -6.6,  0, "Hakone Chute 3-4", False, None),            # h=-70
-            ( 76.0,  138.0, -7.2,  1, "Tsubaki Hairpin 4 (Right)", True, None),    # h=+68
-            (115.0,    0.0, -6.4,  0, "Mid-Stage Straight", False, None),          # h=+68
-            ( 95.0,  -68.0, -6.2, -1, "Shed Approach Left", False, None),          # h=0
-            (105.0,    0.0, -6.0,  0, "Hakone Avalanche Shed", False, "snowshed"), # h=0
-            ( 96.0,  -56.0, -6.2, -1, "Canyon Sweep Left", False, None),           # h=-56
-            ( 98.0,   60.0, -6.2,  1, "Canyon Sweep Right", False, None),          # h=+4
+            # Sector 2: Hairpin Chain (1-4) -> Curved Snow Shed -> Long 118° Canyon Drift -> Rapid S-Chicane!
+            ( 74.0, -140.0, -7.2, -1, "Tsubaki Hairpin 1 (Left)", True, None),        # h=-70
+            (122.0,    0.0, -6.6,  0, "Hakone Chute 1-2", False, None),               # h=-70
+            ( 70.0,  142.0, -7.4,  1, "Tsubaki Hairpin 2 (Tight Right)", True, None), # h=+72
+            (122.0,    0.0, -6.6,  0, "Hakone Chute 2-3", False, None),               # h=+72
+            ( 70.0, -142.0, -7.4, -1, "Tsubaki Hairpin 3 (Tight Left)", True, None),  # h=-70
+            (122.0,    0.0, -6.6,  0, "Hakone Chute 3-4", False, None),               # h=-70
+            ( 74.0,  138.0, -7.2,  1, "Tsubaki Hairpin 4 (Right)", True, None),       # h=+68
+            (110.0,    0.0, -6.4,  0, "Mid-Stage Straight", False, None),             # h=+68
+            ( 50.0,  -68.0, -6.2, -1, "Shed Brake Left!", False, None),               # h=0   (R~28m!)
+            (102.0,  -50.0, -6.0, -1, "Hakone Curved Snow Shed", False, "snowshed"),  # h=-50
+            (106.0,  118.0, -6.4,  1, "Canyon 118° Long Drift Right", False, None),   # h=+68 (R~35m, 86km/h drift!)
+            ( 48.0,  -92.0, -6.4, -1, "Canyon Tight Chicane Left", False, None),      # h=-24 (R~20m!)
+            ( 46.0,   28.0, -6.0,  1, "Tunnel 2 Setup Kink", False, None),            # h=+4
 
-            # Sector 3: Second Tunnel, Final Stage Climax (Hairpins 5-7) & Coastal Bridge
-            (120.0,    0.0, -6.0,  0, "Hakone Mountain Tunnel 2", False, "tunnel"),# h=+4
-            ( 96.0,   66.0, -6.4,  1, "Climax Entry Right", False, None),          # h=+70
-            (110.0,    0.0, -6.6,  0, "Climax Straight", False, None),             # h=+70
-            ( 76.0, -140.0, -7.2, -1, "Tsubaki Hairpin 5 (Left)", True, None),     # h=-70
-            (125.0,    0.0, -6.6,  0, "Final Chute 5-6", False, None),             # h=-70
-            ( 76.0,  140.0, -7.2,  1, "Tsubaki Hairpin 6 (Right)", True, None),    # h=+70
-            (125.0,    0.0, -6.6,  0, "Final Chute 6-7", False, None),             # h=+70
-            ( 76.0, -138.0, -7.0, -1, "Tsubaki Hairpin 7 (Left)", True, None),     # h=-68
-            (115.0,    0.0, -6.0,  0, "Sea-Breeze Straight", False, None),         # h=-68
-            ( 95.0,   68.0, -5.6,  1, "Coastal Bridge Entry", False, None),        # h=0
-            (130.0,    0.0, -5.0,  0, "Sagami Valley Bridge", False, "bridge"),    # h=0
-            ( 95.0,  -54.0, -5.0, -1, "Final Stage Left", False, None),            # h=-54
-            ( 98.0,   54.0, -4.6,  1, "Final Stage Right", False, None),           # h=0
-            (110.0,    0.0, -4.2,  0, "Blind Attack Dash", False, None),           # h=0
-            ( 92.0,   40.0, -4.0,  1, "Last Apex Right", False, None),             # h=+40
-            ( 92.0,  -40.0, -3.6, -1, "Last Exit Left", False, None),              # h=0
-            (185.0,    0.0, -3.0,  0, "Yugawara Finish Straight", False, None),    # h=0
+            # Sector 3: Curved Tunnel 2 -> Final Climax Hairpins (5-7) -> Coastal Bridge -> Final Stage Chicane!
+            (118.0,   66.0, -6.0,  1, "Hakone Curved Tunnel 2", False, "tunnel"),     # h=+70 (Sweeping dark tunnel!)
+            (105.0,    0.0, -6.6,  0, "Climax Straight", False, None),                # h=+70
+            ( 72.0, -140.0, -7.2, -1, "Tsubaki Hairpin 5 (Left)", True, None),        # h=-70
+            (122.0,    0.0, -6.6,  0, "Final Chute 5-6", False, None),                # h=-70
+            ( 70.0,  142.0, -7.4,  1, "Tsubaki Hairpin 6 (Tight Right)", True, None), # h=+72
+            (122.0,    0.0, -6.6,  0, "Final Chute 6-7", False, None),                # h=+72
+            ( 72.0, -140.0, -7.0, -1, "Tsubaki Hairpin 7 (Left)", True, None),        # h=-68
+            (112.0,    0.0, -6.0,  0, "Sea-Breeze Straight", False, None),            # h=-68
+            ( 52.0,   68.0, -5.8,  1, "Coastal Bridge Turn-In Right", False, None),   # h=0   (R~29m!)
+            (128.0,    0.0, -5.0,  0, "Sagami Valley Bridge", False, "bridge"),       # h=0
+            # Final Stage Blind-Attack Rapid Chicane!
+            ( 46.0,  -62.0, -5.4, -1, "Final Stage Tight Left!", False, None),        # h=-62 (R~29m!)
+            ( 56.0,  114.0, -5.4,  1, "Final Stage 114° Right!", False, None),        # h=+52 (R~19m, thrilling!)
+            ( 50.0,  -86.0, -5.0, -1, "Blind Attack Tight Left", False, None),        # h=-34 (R~22m!)
+            ( 68.0,   34.0, -4.0,  1, "Last Sweeper Right", False, None),             # h=0
+            (180.0,    0.0, -3.0,  0, "Yugawara Finish Straight", False, None),       # h=0
         ],
     },
 ]

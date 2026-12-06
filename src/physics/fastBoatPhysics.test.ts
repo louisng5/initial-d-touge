@@ -210,7 +210,7 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(leftTurnRoll).toBeLessThan(-0.025);
   });
 
-  it('loads and drives smoothly across all 7 full-length Blender-generated touge maps (3.0 - 4.05 km each)', () => {
+  it('loads and drives smoothly across all 7 full-length Blender-generated touge maps with genuine non-hairpin corner challenge & variety', () => {
     const mapFiles = [
       'track_akina.json',
       'track_irohazaka.json',
@@ -226,10 +226,16 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       const track = new TougeTrack(raw);
       const car = new FastBoatDriftCar(track);
 
-      expect(raw.totalLength).toBeGreaterThan(3000);
-      expect(raw.points.length).toBeGreaterThan(1500);
-      expect(raw.lamps.length).toBeGreaterThan(85);
+      expect(raw.totalLength).toBeGreaterThan(2500);
+      expect(raw.points.length).toBeGreaterThan(1250);
+      expect(raw.lamps.length).toBeGreaterThan(80);
       expect(raw.points.some((p) => p.isHairpin)).toBe(true);
+
+      // Non-hairpin corners must NOT all be easy flat-out bends: require tight braking bends (|kappa| > 0.032 => R < 31m)
+      // AND varied medium/fast corners!
+      const nonHairpinCurvs = raw.points.filter((p) => !p.isHairpin && Math.abs(p.kappa) > 0.008).map((p) => Math.abs(p.kappa));
+      const maxNonHpKappa = Math.max(...nonHairpinCurvs);
+      expect(maxNonHpKappa).toBeGreaterThan(0.032);
 
       // Drive 2 seconds forward + steer -> must accelerate cleanly with finite pose
       for (let i = 0; i < 120; i++) {

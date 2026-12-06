@@ -319,7 +319,7 @@ describe('Jolt Physics WASM — AE86 Touge Vehicle Dynamics', () => {
 
     // 2) Check curved Hairpin 3 section while staying inside road (latOff < 4.5)
     car.resetToStart();
-    const hp3 = track.points.find((p) => p.section === 'Hairpin 3 (Left)')!;
+    const hp3 = track.points.find((p) => p.section.startsWith('Hairpin 3'))!;
     const p = track.sampleAtS(hp3.s + 10);
     const yaw = -Math.atan2(p.fx, -p.fz);
     car.setWorldPose(p.centerX, p.elevationY + 0.08, p.centerZ, yaw, p.fx * 8.0, p.fz * 8.0);
