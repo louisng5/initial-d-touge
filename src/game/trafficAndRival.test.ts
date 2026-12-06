@@ -15,8 +15,9 @@ function loadAkinaTrack(): TougeTrack {
 }
 
 describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => {
-  it('defines 4 distinct game modes and unique Initial D rivals for all 7 touge maps', () => {
-    expect(GAME_MODES.length).toBe(4);
+  it('defines 5 distinct game modes and unique rivals for all 8 maps (including Wangan Expressway)', () => {
+    expect(GAME_MODES.length).toBe(5);
+    expect(TOUGE_MAPS.length).toBe(8);
     for (const m of TOUGE_MAPS) {
       const r = MAP_RIVALS[m.id];
       expect(r).toBeDefined();
@@ -130,5 +131,45 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     expect(actors.collisionCount).toBe(1);
     expect(player.waterCup.waterLevel).toBeLessThan(waterBefore);
     expect(Math.abs(player.trackProj.lateralOffset)).toBeLessThan(track.data.guardrailOffset);
+  });
+
+  it('spawns 42 dense 4-lane NPCs (incl. box trucks) on 5.25 km Wangan Expressway with Near-Miss combo multiplier', () => {
+    const wanganPath = path.resolve(__dirname, '../../public/data/track_wangan.json');
+    const raw = JSON.parse(fs.readFileSync(wanganPath, 'utf-8')) as TrackData;
+    const track = new TougeTrack(raw);
+    const player = new FastBoatDriftCar(track);
+    player.highwaySpec = true;
+    const actors = new TougeActorsManager(track, 'wangan', 'highway-rush');
+
+    expect(raw.totalLength).toBeGreaterThan(5000);
+    expect(raw.roadHalfWidth).toBeGreaterThanOrEqual(9.0);
+    expect(actors.npcs.length).toBe(42);
+    expect(actors.npcs.some((n) => n.style === 'box-truck')).toBe(true);
+    // All 4 lanes populated
+    const usedLanes = new Set(actors.npcs.map((n) => n.laneIdx));
+    expect(usedLanes.size).toBe(4);
+
+    // Trigger 2 consecutive clean Near-Miss passes -> combo builds ×1 (+500) -> ×2 (+1000) = +1500 total!
+    const score0 = player.driftScore;
+    for (let k = 0; k < 2; k++) {
+      const npc = actors.npcs[k];
+      const pNpc = track.sampleAtS(npc.s);
+      const yaw = -Math.atan2(pNpc.fx, -pNpc.fz);
+      const offsetSign = npc.lat > 0 ? -1 : 1;
+      const passLat = npc.lat + offsetSign * (npc.halfWidth + 1.55);
+      player.setWorldPose(
+        pNpc.centerX + pNpc.rx * passLat,
+        pNpc.elevationY,
+        pNpc.centerZ + pNpc.rz * passLat,
+        yaw,
+        pNpc.fx * 42.0,
+        pNpc.fz * 42.0
+      );
+      actors.update(1 / 60, player, true);
+    }
+
+    expect(actors.nearMissCount).toBe(2);
+    expect(actors.nearMissCombo).toBe(2);
+    expect(player.driftScore).toBe(score0 + 1500);
   });
 });

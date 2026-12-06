@@ -3,7 +3,7 @@ import { TougeMapId } from '../physics/maps';
 import { TougeTrack } from '../physics/track';
 import { GameModeId, getModeConfig, MAP_RIVALS, RivalProfile } from './modes';
 
-export type NpcCarStyle = 'kei-van' | 'sedan' | 'hatch';
+export type NpcCarStyle = 'kei-van' | 'sedan' | 'hatch' | 'box-truck';
 
 export interface RivalState {
   profile: RivalProfile;
@@ -31,6 +31,7 @@ export interface NpcCarState {
   color: number;
   /** +1 = downhill (left lane, same dir as player), -1 = oncoming uphill (right lane!) */
   direction: 1 | -1;
+  laneIdx: number;
   s: number;
   lat: number;
   cruiseSpeed: number; // m/s
@@ -61,9 +62,12 @@ export interface ActorsHudSnapshot {
   rivalProgressPct: number;
   battleOutcome: 'racing' | 'win' | 'lose';
   nearMissCount: number;
+  nearMissCombo: number;
+  nearMissLastPts: number;
   nearMissFlash: boolean;
   collisionCount: number;
   collisionFlash: boolean;
+  npcCount: number;
   rivalPos: { x: number; z: number; yaw: number } | null;
   npcMarkers: Array<{ x: number; z: number; oncoming: boolean }>;
 }
@@ -80,6 +84,7 @@ const NPC_COLORS = [
 ];
 
 const NPC_STYLES: NpcCarStyle[] = ['sedan', 'kei-van', 'hatch', 'sedan'];
+const HIGHWAY_STYLES: NpcCarStyle[] = ['box-truck', 'sedan', 'kei-van', 'hatch', 'sedan', 'box-truck', 'sedan'];
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
@@ -105,6 +110,9 @@ export class TougeActorsManager {
   private rivalSpeedProfile: Float32Array = new Float32Array(0);
 
   public nearMissCount = 0;
+  public nearMissCombo = 0;
+  public nearMissComboTimer = 0;
+  public nearMissLastPts = 0;
   public nearMissFlashTimer = 0;
   public collisionCount = 0;
   public collisionFlashTimer = 0;
@@ -172,6 +180,9 @@ export class TougeActorsManager {
   public reset(playerS: number) {
     const mode = getModeConfig(this.modeId);
     this.nearMissCount = 0;
+    this.nearMissCombo = 0;
+    this.nearMissComboTimer = 0;
+    this.nearMissLastPts = 0;
     this.nearMissFlashTimer = 0;
     this.collisionCount = 0;
     this.collisionFlashTimer = 0;
@@ -210,50 +221,104 @@ export class TougeActorsManager {
       this.rival = null;
     }
 
-    // 2. Spawn Bidirectional Japanese Left-Hand-Traffic NPC Vehicles across the mountain!
+    // 2. Spawn NPC Traffic:
+    // - Wide 4-lane Expressway (rw >= 7.5m): 42 dense multi-lane forward highway cars & trucks with guaranteed weaving gaps!
+    // - 2-lane Touge Mountain: 14 standard (or 26 dense in highway-rush) bidirectional Japanese left-hand traffic!
     this.npcs = [];
     if (mode.hasTraffic) {
       const finishS = this.track.data.finishS;
-      const span = Math.max(400, finishS - startS - 180);
-      const count = 14;
-      const step = span / count;
+      const isFourLane = rw >= 7.5;
 
-      for (let i = 0; i < count; i++) {
-        // Alternate downhill (left lane) & oncoming uphill (right lane) for exhilarating weaving!
-        const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
-        const s = clamp(startS + 125 + i * step + (i % 3) * 14, startS + 115, finishS - 75);
-        // Japanese road: left lane (-lat) goes downhill (+s); right lane (+lat) goes uphill (-s)!
-        const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
-        const style = NPC_STYLES[i % NPC_STYLES.length];
-        const color = NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
-        const cruiseKmh = dir === 1 ? 38 + (i % 4) * 5 : 44 + (i % 4) * 5;
-        const halfWidth = style === 'kei-van' ? 0.78 : 0.85;
-        const halfLength = style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+      if (isFourLane) {
+        const lanes = [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74];
+        const laneBaseKmh = [68, 86, 104, 122]; // Left slow trucks -> right fast passing lane!
+        const count = mode.denseTraffic ? 42 : 24;
+        const packSpan = Math.min(finishS - startS - 140, 1250);
+        const step = packSpan / count;
 
-        const p = this.track.sampleAtS(s);
-        const baseYaw = -Math.atan2(p.fx, -p.fz);
-        const yaw = dir === 1 ? baseYaw : baseYaw + Math.PI;
-        this.npcs.push({
-          id: i + 1,
-          style,
-          color,
-          direction: dir,
-          s,
-          lat: laneLat,
-          cruiseSpeed: cruiseKmh / 3.6,
-          speed: cruiseKmh / 3.6,
-          halfWidth,
-          halfLength,
-          x: p.centerX + p.rx * laneLat,
-          y: p.elevationY,
-          z: p.centerZ + p.rz * laneLat,
-          yaw,
-          pitch: dir === 1 ? Math.atan(p.grade) : -Math.atan(p.grade),
-          roll: dir === 1 ? p.bank : -p.bank,
-          hitCooldown: 0,
-          nearMissAwarded: false,
-          wheelSpin: 0,
-        });
+        for (let i = 0; i < count; i++) {
+          // Pseudo-random lane assignment that guarantees at least 1 open lane every ~24m slice!
+          let laneIdx = (i * 3 + (i >> 2)) % 4;
+          const s = clamp(startS + 95 + i * step + ((i * 19) % 18), startS + 90, finishS - 90);
+          if (this.wouldBlockAllLanes(s, laneIdx, -1)) {
+            laneIdx = (laneIdx + 1) % 4;
+          }
+          const laneLat = lanes[laneIdx];
+          // Box trucks stick to left 2 lanes (0 & 1) like real Tokyo Wangan Expressway!
+          let style = HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
+          if (style === 'box-truck' && laneIdx >= 2) style = 'sedan';
+          const color = style === 'box-truck' ? 0xe5e7eb : NPC_COLORS[(i * 5 + 1) % NPC_COLORS.length];
+          const cruiseKmh = laneBaseKmh[laneIdx] + ((i % 3) - 1) * 6;
+          const halfWidth = style === 'box-truck' ? 1.02 : style === 'kei-van' ? 0.78 : 0.86;
+          const halfLength = style === 'box-truck' ? 3.15 : style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+
+          const p = this.track.sampleAtS(s);
+          const yaw = -Math.atan2(p.fx, -p.fz);
+          this.npcs.push({
+            id: i + 1,
+            style,
+            color,
+            direction: 1,
+            laneIdx,
+            s,
+            lat: laneLat,
+            cruiseSpeed: cruiseKmh / 3.6,
+            speed: cruiseKmh / 3.6,
+            halfWidth,
+            halfLength,
+            x: p.centerX + p.rx * laneLat,
+            y: p.elevationY,
+            z: p.centerZ + p.rz * laneLat,
+            yaw,
+            pitch: Math.atan(p.grade),
+            roll: p.bank,
+            hitCooldown: 0,
+            nearMissAwarded: false,
+            wheelSpin: 0,
+          });
+        }
+      } else {
+        const span = Math.max(400, finishS - startS - 180);
+        const count = mode.denseTraffic ? 26 : 14;
+        const step = span / count;
+
+        for (let i = 0; i < count; i++) {
+          const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
+          const s = clamp(startS + 115 + i * step + (i % 3) * 12, startS + 105, finishS - 75);
+          const laneIdx = dir === 1 ? 0 : 1;
+          const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
+          const style = NPC_STYLES[i % NPC_STYLES.length];
+          const color = NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
+          const cruiseKmh = dir === 1 ? 40 + (i % 4) * 5 : 46 + (i % 4) * 5;
+          const halfWidth = style === 'kei-van' ? 0.78 : 0.85;
+          const halfLength = style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+
+          const p = this.track.sampleAtS(s);
+          const baseYaw = -Math.atan2(p.fx, -p.fz);
+          const yaw = dir === 1 ? baseYaw : baseYaw + Math.PI;
+          this.npcs.push({
+            id: i + 1,
+            style,
+            color,
+            direction: dir,
+            laneIdx,
+            s,
+            lat: laneLat,
+            cruiseSpeed: cruiseKmh / 3.6,
+            speed: cruiseKmh / 3.6,
+            halfWidth,
+            halfLength,
+            x: p.centerX + p.rx * laneLat,
+            y: p.elevationY,
+            z: p.centerZ + p.rz * laneLat,
+            yaw,
+            pitch: dir === 1 ? Math.atan(p.grade) : -Math.atan(p.grade),
+            roll: dir === 1 ? p.bank : -p.bank,
+            hitCooldown: 0,
+            nearMissAwarded: false,
+            wheelSpin: 0,
+          });
+        }
       }
     }
   }
@@ -262,6 +327,10 @@ export class TougeActorsManager {
     const clampedDt = clamp(dt, 0.001, 0.05);
     this.nearMissFlashTimer = Math.max(0, this.nearMissFlashTimer - clampedDt);
     this.collisionFlashTimer = Math.max(0, this.collisionFlashTimer - clampedDt);
+    if (this.nearMissComboTimer > 0) {
+      this.nearMissComboTimer = Math.max(0, this.nearMissComboTimer - clampedDt);
+      if (this.nearMissComboTimer === 0) this.nearMissCombo = 0;
+    }
 
     if (!raceActive) return;
 
@@ -385,32 +454,58 @@ export class TougeActorsManager {
   private updateNpcs(dt: number, playerS: number) {
     const finishS = this.track.data.finishS;
     const startS = this.track.data.startS;
+    const isFourLane = this.track.data.roadHalfWidth >= 7.5;
 
     for (const npc of this.npcs) {
       npc.hitCooldown = Math.max(0, npc.hitCooldown - dt);
       const pCur = this.track.sampleAtS(npc.s);
-      // NPCs slow down naturally in tight hairpins & corners
+      // NPCs slow down naturally in tight hairpins & corners, AND avoid rear-ending slower cars in the same lane!
       const cornerSlow = Math.abs(pCur.kappa) > 0.025 ? 0.68 : 1.0;
-      const targetSpd = npc.cruiseSpeed * cornerSlow;
-      npc.speed = expDecay(npc.speed, targetSpd, 3.0, dt);
+      let targetSpd = npc.cruiseSpeed * cornerSlow;
 
-      npc.s += npc.direction * npc.speed * dt;
-
-      // Recycle oncoming uphill cars seamlessly ahead of player once passed!
-      if (npc.direction === -1 && npc.s < Math.max(startS + 10, playerS - 55)) {
-        const respawnS = playerS + 300 + ((npc.id * 73) % 240);
-        if (respawnS < finishS - 90 && !this.isNpcCrowded(respawnS, npc.direction, npc.id)) {
-          npc.s = respawnS;
-          npc.nearMissAwarded = false;
-        } else {
-          npc.s = finishS - 65;
-          npc.nearMissAwarded = false;
+      if (isFourLane) {
+        for (const other of this.npcs) {
+          if (other.id === npc.id || other.laneIdx !== npc.laneIdx) continue;
+          const ds = other.s - npc.s;
+          if (ds > 0 && ds < 26) {
+            targetSpd = Math.min(targetSpd, other.speed * (ds < 14 ? 0.85 : 0.98));
+          }
         }
       }
-      // Recycle downhill slow cruisers if they ever reach the finish
-      if (npc.direction === 1 && npc.s > finishS - 40) {
-        npc.s = Math.max(startS + 80, playerS - 140);
-        npc.nearMissAwarded = false;
+
+      npc.speed = expDecay(npc.speed, targetSpd, 3.0, dt);
+      npc.s += npc.direction * npc.speed * dt;
+
+      if (isFourLane) {
+        // Dense rolling Wangan highway pack: recycle passed cars seamlessly 240..540m ahead with guaranteed weaving gap!
+        if (npc.s < playerS - 68 || npc.s > finishS - 35) {
+          const respawnS = playerS + 230 + ((npc.id * 59) % 310);
+          if (
+            respawnS < finishS - 70 &&
+            !this.isLaneCrowded(respawnS, npc.laneIdx, npc.id, 28) &&
+            !this.wouldBlockAllLanes(respawnS, npc.laneIdx, npc.id)
+          ) {
+            npc.s = respawnS;
+            npc.speed = npc.cruiseSpeed;
+            npc.nearMissAwarded = false;
+          }
+        }
+      } else {
+        // Recycle oncoming uphill cars seamlessly ahead of player once passed!
+        if (npc.direction === -1 && npc.s < Math.max(startS + 10, playerS - 55)) {
+          const respawnS = playerS + 260 + ((npc.id * 73) % 240);
+          if (respawnS < finishS - 90 && !this.isNpcCrowded(respawnS, npc.direction, npc.id)) {
+            npc.s = respawnS;
+            npc.nearMissAwarded = false;
+          } else {
+            npc.s = finishS - 65;
+            npc.nearMissAwarded = false;
+          }
+        }
+        if (npc.direction === 1 && npc.s > finishS - 40) {
+          npc.s = Math.max(startS + 80, playerS - 140);
+          npc.nearMissAwarded = false;
+        }
       }
 
       const p = this.track.sampleAtS(npc.s);
@@ -423,6 +518,26 @@ export class TougeActorsManager {
       npc.roll = npc.direction === 1 ? p.bank : -p.bank;
       npc.wheelSpin += (npc.speed / 0.28) * dt;
     }
+  }
+
+  private isLaneCrowded(candidateS: number, laneIdx: number, selfId: number, minGap: number): boolean {
+    for (const other of this.npcs) {
+      if (other.id === selfId || other.laneIdx !== laneIdx) continue;
+      if (Math.abs(other.s - candidateS) < minGap) return true;
+    }
+    return false;
+  }
+
+  /** Guarantee at least 1 of the 4 highway lanes stays open in any 22m slice (never an unfair brick wall!). */
+  private wouldBlockAllLanes(candidateS: number, candidateLane: number, selfId: number): boolean {
+    const occupied = new Set<number>([candidateLane]);
+    for (const other of this.npcs) {
+      if (other.id === selfId) continue;
+      if (Math.abs(other.s - candidateS) < 22) {
+        occupied.add(other.laneIdx);
+      }
+    }
+    return occupied.size >= 4;
   }
 
   private isNpcCrowded(candidateS: number, dir: 1 | -1, selfId: number): boolean {
@@ -479,14 +594,20 @@ export class TougeActorsManager {
         npc.hitCooldown = 0.55;
         npc.nearMissAwarded = true; // No near-miss bonus if you hit them!
         npc.speed = Math.max(3, npc.speed * 0.55);
+        this.nearMissCombo = 0;
+        this.nearMissComboTimer = 0;
         this.collisionCount++;
         this.collisionFlashTimer = 0.9;
-      } else if (!npc.nearMissAwarded && distSq < 9.6 && playerSpeedKmh > 52) {
-        // Skimmed cleanly within 3.1m at > 52 km/h without hitting -> NEAR MISS BONUS!
+      } else if (!npc.nearMissAwarded && distSq < 11.6 && playerSpeedKmh > 52) {
+        // Skimmed cleanly within 3.4m at > 52 km/h without hitting -> NEAR MISS COMBO BONUS!
         npc.nearMissAwarded = true;
         this.nearMissCount++;
-        this.nearMissFlashTimer = 1.4;
-        player.addBonusPoints(500);
+        this.nearMissCombo = Math.min(10, this.nearMissCombo + 1);
+        this.nearMissComboTimer = 4.5;
+        const pts = 500 * this.nearMissCombo;
+        this.nearMissLastPts = pts;
+        this.nearMissFlashTimer = 1.45;
+        player.addBonusPoints(pts);
       }
     }
   }
@@ -579,9 +700,12 @@ export class TougeActorsManager {
       rivalProgressPct: rivalPct,
       battleOutcome: this.battleOutcome,
       nearMissCount: this.nearMissCount,
+      nearMissCombo: this.nearMissCombo,
+      nearMissLastPts: this.nearMissLastPts,
       nearMissFlash: this.nearMissFlashTimer > 0,
       collisionCount: this.collisionCount,
       collisionFlash: this.collisionFlashTimer > 0,
+      npcCount: this.npcs.length,
       rivalPos: this.rival ? { x: this.rival.x, z: this.rival.z, yaw: this.rival.yaw } : null,
       npcMarkers: this.npcs.map((n) => ({
         x: n.x,

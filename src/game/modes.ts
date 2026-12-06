@@ -1,6 +1,6 @@
 import { TougeMapId } from '../physics/maps';
 
-export type GameModeId = 'time-attack' | 'duel-1v1' | 'traffic-run' | 'street-battle';
+export type GameModeId = 'time-attack' | 'duel-1v1' | 'traffic-run' | 'street-battle' | 'highway-rush';
 
 export interface GameModeConfig {
   id: GameModeId;
@@ -10,6 +10,9 @@ export interface GameModeConfig {
   description: string;
   hasRival: boolean;
   hasTraffic: boolean;
+  denseTraffic?: boolean;
+  highwayBoost?: boolean;
+  preferredMap?: TougeMapId;
   accentColor: string;
 }
 
@@ -64,6 +67,19 @@ export const GAME_MODES: GameModeConfig[] = [
     hasRival: true,
     hasTraffic: true,
     accentColor: '#a855f7',
+  },
+  {
+    id: 'highway-rush',
+    nameZh: '公路多車穿梭',
+    shortLabel: '公路多車',
+    nameEn: 'WANGAN HIGHWAY RUSH',
+    description: '4 線道灣岸高速 42 部密集 NPC 車陣（貨車＋房車），220 km/h 極限穿插連擊！',
+    hasRival: false,
+    hasTraffic: true,
+    denseTraffic: true,
+    highwayBoost: true,
+    preferredMap: 'wangan',
+    accentColor: '#10b981',
   },
 ];
 
@@ -130,6 +146,15 @@ export const MAP_RIVALS: Record<TougeMapId, RivalProfile> = {
     accentColor: 0x111116,
     style: 'coupe',
     paceFactor: 1.06,
+  },
+  wangan: {
+    driverZh: '朝倉明雄',
+    carName: 'Fairlady Devil Z (S30Z)',
+    teamName: 'Wangan Midnight',
+    bodyColor: 0x1d4ed8, // Midnight Blue Devil Z!
+    accentColor: 0x0f172a,
+    style: 'coupe',
+    paceFactor: 1.15,
   },
 };
 

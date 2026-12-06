@@ -223,12 +223,38 @@ export class TougeActorsRenderer {
     });
 
     const style: NpcCarStyle = npc.style;
+    const isTruck = style === 'box-truck';
     const isVan = style === 'kei-van';
     const isHatch = style === 'hatch';
     const w = npc.halfWidth * 2.0;
     const l = npc.halfLength * 2.0;
 
-    if (isVan) {
+    if (isTruck) {
+      // Iconic Japanese 2-Ton Expressway Box Truck (貨車) with tall cargo box & amber roof markers!
+      const cabMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.35, roughness: 0.45 });
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 1.48, l * 0.28), cabMat);
+      cab.position.set(0, 1.05, -l * 0.36);
+      root.add(cab);
+
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, 0.56, 0.10), this.glassMat);
+      wind.position.set(0, 1.32, -l * 0.5 + 0.02);
+      root.add(wind);
+
+      const cargo = new THREE.Mesh(new THREE.BoxGeometry(w, 2.05, l * 0.72), bodyMat);
+      cargo.position.set(0, 1.46, l * 0.14);
+      root.add(cargo);
+
+      const markerMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 4.5,
+      });
+      for (const sx of [-w * 0.42, 0, w * 0.42]) {
+        const mk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.12), markerMat);
+        mk.position.set(sx, 2.52, l * 0.49);
+        root.add(mk);
+      }
+    } else if (isVan) {
       // Classic Japanese Kei Delivery Van / Box Truck!
       const box = new THREE.Mesh(new THREE.BoxGeometry(w, 1.32, l), bodyMat);
       box.position.set(0, 0.94, 0);

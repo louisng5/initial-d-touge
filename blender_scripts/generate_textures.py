@@ -129,6 +129,52 @@ def make_road_asphalt():
     print(f"[Tex] Saved {out}")
 
 
+def make_highway_asphalt():
+    """
+    Seamless 4-lane Tokyo Wangan / Shutoko C1 Expressway asphalt texture:
+    4 dark high-speed tarmac lanes, solid white outer shoulders, and 3 crisp dashed Japanese lane dividers!
+    """
+    out = os.path.join(TEX_DIR, "wangan_asphalt.png")
+    w, h = 1024, 1024
+    rng = random.Random(300)
+    img = Image.new("RGB", (w, h), (34, 37, 43))
+    px = img.load()
+
+    for y in range(h):
+        for x in range(w):
+            u = x / w
+            # 4 polished lane centers at 0.14, 0.38, 0.62, 0.86
+            darken = 0
+            for lc in (0.14, 0.38, 0.62, 0.86):
+                d = abs(u - lc)
+                if d < 0.08:
+                    darken -= int(6 * (1.0 - d / 0.08))
+            n = rng.randint(-7, 7)
+            base = 40 + darken + n
+            px[x, y] = (
+                max(14, min(86, base)),
+                max(15, min(89, base + 2)),
+                max(18, min(95, base + 5)),
+            )
+
+    draw = ImageDraw.Draw(img)
+    # Solid white outer highway edge lines
+    edge_l = int(w * 0.035)
+    edge_r = int(w * 0.965)
+    draw.rectangle([edge_l - 6, 0, edge_l + 6, h], fill=(220, 224, 228))
+    draw.rectangle([edge_r - 6, 0, edge_r + 6, h], fill=(220, 224, 228))
+
+    # 3 crisp dashed white lane dividers (4 full highway lanes!)
+    for frac in (0.267, 0.500, 0.733):
+        lx = int(w * frac)
+        for seg_y in range(0, h, 256):
+            draw.rectangle([lx - 5, seg_y + 24, lx + 5, seg_y + 152], fill=(222, 226, 232))
+
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.45))
+    img.save(out)
+    print(f"[Tex] Saved {out}")
+
+
 def make_banner_texture(font_path, filename, jp_title, en_subtitle, accent_rgba):
     out = os.path.join(TEX_DIR, filename)
     w, h = 1024, 256
@@ -168,6 +214,7 @@ if __name__ == "__main__":
     make_tofu_decal(fp)
     make_gunma_plate(fp)
     make_road_asphalt()
+    make_highway_asphalt()
     make_chevron_texture()
     make_banner_texture(
         fp,
@@ -217,4 +264,11 @@ if __name__ == "__main__":
         "箱根 椿線 下坡",
         "TSUBAKI LINE FINAL STAGE  •  4.5 KM  •  HAKONE",
         (242, 184, 36, 255),
+    )
+    make_banner_texture(
+        fp,
+        "wangan_banner.png",
+        "灣岸高速 C1 環狀線",
+        "WANGAN EXPRESSWAY  •  4-LANE HEAVY TRAFFIC",
+        (16, 185, 129, 255),
     )

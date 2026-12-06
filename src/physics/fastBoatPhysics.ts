@@ -60,6 +60,7 @@ export class FastBoatDriftCar {
   // 'sat-assist' = FAST BOAT (balanced grip & glide), 'sim' = PRO BOAT (deeper slide, tighter speed limit)
   public assistMode: AssistMode = 'sat-assist';
   public transmissionMode: TransmissionMode = 'auto';
+  public highwaySpec = false;
   public tuning: PhysicsTuningParams = cloneDefaultTuning();
 
   // World pose (AE86_Root origin = road surface contact, matching Blender 1:1!)
@@ -407,8 +408,9 @@ export class FastBoatDriftCar {
 
     // 3. Longitudinal Propulsion ("Propeller Thrust" along boat nose), Braking & Downhill Gravity!
     const isGroupA = this.engineSpec.id === 'group-a-20v';
-    const maxAccelBase = isGroupA ? tp.maxAccel * 1.28 : tp.maxAccel;
-    const maxSpeedMs = isGroupA ? 52.0 : 44.5; // ~160 km/h stock / ~187 km/h Group A
+    const hwAccelMult = this.highwaySpec ? 1.24 : 1.0;
+    const maxAccelBase = (isGroupA ? tp.maxAccel * 1.28 : tp.maxAccel) * hwAccelMult;
+    const maxSpeedMs = this.highwaySpec ? (isGroupA ? 68.0 : 62.5) : (isGroupA ? 52.0 : 44.5); // Up to 225-245 km/h on Wangan!
     const powerFade = clamp(1.0 - (Math.max(0, vFwd) / maxSpeedMs) ** 1.6, 0.08, 1.0);
 
     // Downhill gravity projected along car's forward vector!

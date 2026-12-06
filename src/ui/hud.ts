@@ -159,6 +159,10 @@ export class TougeHUD {
     this.blindBadgeEl.classList.toggle('visible', !headlightsOn);
     if (this.nearMissBadgeEl) {
       this.nearMissBadgeEl.classList.toggle('visible', Boolean(actors?.nearMissFlash));
+      if (actors?.nearMissFlash) {
+        const comboStr = actors.nearMissCombo > 1 ? ` ×${actors.nearMissCombo}` : '';
+        this.nearMissBadgeEl.textContent = `NEAR MISS${comboStr} • 擦身連擊 +${actors.nearMissLastPts.toLocaleString()}!`;
+      }
     }
     if (this.collisionBadgeEl) {
       this.collisionBadgeEl.classList.toggle('visible', Boolean(actors?.collisionFlash));

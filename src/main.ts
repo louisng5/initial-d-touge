@@ -156,8 +156,20 @@ async function bootstrap() {
     btnStart.textContent = `START ${cfg.shortLabel} • ${modeCfg.nameZh}`;
   }
 
-  function selectMode(modeId: GameModeId, restartRun: boolean) {
+  function applyHighwaySpec() {
+    const modeCfg = getModeConfig(currentModeId);
+    car.highwaySpec = Boolean(modeCfg.highwayBoost || currentMapId === 'wangan');
+  }
+
+  async function selectMode(modeId: GameModeId, restartRun: boolean) {
     currentModeId = modeId;
+    const modeCfg = getModeConfig(modeId);
+    // When picking Highway Rush while on a touge map, jump straight to the 4-lane Wangan Expressway!
+    if (modeCfg.preferredMap && currentMapId !== modeCfg.preferredMap) {
+      await selectMap(modeCfg.preferredMap, restartRun);
+      return;
+    }
+    applyHighwaySpec();
     if (restartRun) {
       car.resetToStart();
       vfx.clearSkidMarks();
@@ -191,6 +203,7 @@ async function bootstrap() {
       nextCar.assistMode = currentAssist;
       nextCar.setTransmissionMode(currentTrans);
       nextCar.tuning = { ...activeTuning };
+      nextCar.highwaySpec = Boolean(getModeConfig(currentModeId).highwayBoost || mapId === 'wangan');
       car = nextCar;
 
       vfx.clearSkidMarks();
@@ -227,13 +240,13 @@ async function bootstrap() {
   for (const btn of hudModeButtons) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.mode as GameModeId;
-      if (id) selectMode(id, true);
+      if (id) void selectMode(id, true);
     });
   }
   for (const btn of startModeButtons) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.mode as GameModeId;
-      if (id) selectMode(id, false);
+      if (id) void selectMode(id, false);
     });
   }
 

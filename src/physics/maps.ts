@@ -5,7 +5,8 @@ export type TougeMapId =
   | 'akagi'
   | 'usui'
   | 'happogahara'
-  | 'tsubaki';
+  | 'tsubaki'
+  | 'wangan';
 
 export interface TougeMapConfig {
   id: TougeMapId;
@@ -160,6 +161,25 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     fogDensity: 0.0044,
     lampColor: 0xffc864,
     accentColor: '#eab308',
+  },
+  {
+    id: 'wangan',
+    nameZh: '灣岸高速 4線道',
+    nameEn: 'WANGAN EXPRESSWAY C1',
+    shortLabel: '灣岸高速',
+    lengthLabel: '5.25 km',
+    badge: '4線道多車',
+    radarTitle: 'WANGAN RADAR',
+    radarHint: '5.25 KM • 4-LANE',
+    jumpLabel: 'C1 高速彎',
+    summary: '18m 寬 4 線道東京首都高 + 海底隧道 + 彩虹大橋 + 220km/h 穿插多車流',
+    modelUrl: '/models/wangan_expressway.glb',
+    dataUrl: '/data/track_wangan.json',
+    skyColor: 0x050914,
+    fogColor: 0x070e1d,
+    fogDensity: 0.0030,
+    lampColor: 0xdbeafe,
+    accentColor: '#10b981',
   },
 ];
 

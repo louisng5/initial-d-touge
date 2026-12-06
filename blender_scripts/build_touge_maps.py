@@ -589,6 +589,65 @@ MAPS = [
             (180.0,    0.0, -3.0,  0, "Yugawara Finish Straight", False, None),       # h=0
         ],
     },
+
+    # --------------------------------------------------------------------------
+    # 8. WANGAN EXPRESSWAY — 灣岸高速 C1 環狀線 (4-Lane 18m Wide Heavy-Traffic Highway!) — ~5.25 km
+    # --------------------------------------------------------------------------
+    {
+        "id": "wangan",
+        "title": "Wangan Expressway (灣岸高速 4線道)",
+        "blend_name": "wangan_expressway.blend",
+        "glb_name": "wangan_expressway.glb",
+        "json_name": "track_wangan.json",
+        "legacy_json": None,
+        "banner_tex": "wangan_banner.png",
+        "asphalt_tex": "wangan_asphalt.png",
+        "is_highway": True,
+        "road_half_width": 9.0,  # 18.0m WIDE 4-lane Tokyo Bayshore Expressway!
+        "gutter_width": 0.55,
+        "gutter_depth": 0.03,
+        "start_z": 48.0,
+        "seed": 9110,
+        "palette": {
+            "cliff": (0.045, 0.055, 0.075, 1.0),
+            "peak": (0.055, 0.068, 0.095, 1.0),      # Tokyo night skyscraper silhouettes!
+            "foliage_a": (0.032, 0.068, 0.062, 1.0),
+            "foliage_b": (0.044, 0.082, 0.072, 1.0),
+            "lamp_emit": (0.86, 0.94, 1.0, 1.0),     # Bright Tokyo expressway LED lamps!
+            "struct_color": (0.78, 0.82, 0.88, 1.0), # Iconic white Rainbow Bridge steel truss!
+            "sector_emit": (0.10, 0.85, 0.52, 1.0),  # Iconic Japanese green expressway signs!
+        },
+        "segments": [
+            # Sector 1: Daikoku PA Launch -> High-Speed 4-Lane Sweeper -> Tokyo Bay Underwater Tunnel
+            (320.0,    0.0, -0.6,  0, "Daikoku PA Straight", False, None),            # h=0
+            (220.0,   44.0, -0.8,  0, "Bayshore Fast Right 1", False, None),          # h=+44 (200+ km/h!)
+            (260.0,    0.0, -1.2,  0, "Harbor Blast Straight", False, None),          # h=+44
+            (210.0,  -56.0, -1.4,  0, "Odaiba Banked Left", False, None),             # h=-12
+            (240.0,   24.0, -1.8,  0, "Tokyo Bay Underwater Tunnel", False, "tunnel"),# h=+12
+            (240.0,    0.0,  0.4,  0, "Tunnel Exit Climb", False, None),              # h=+12
+            (190.0,   52.0,  0.2,  0, "Shibaura Sweeper Right", False, None),         # h=+64
+            (185.0,  -64.0, -0.4,  0, "C1 Junction Sweeper Left", False, None),       # h=0
+
+            # Sector 2: Rainbow Suspension Bridge -> Ginza S-Curves -> Shinjuku Express Tunnel
+            (300.0,    0.0,  0.0,  0, "Rainbow Truss Bridge", False, "bridge"),       # h=0
+            (220.0,    0.0, -0.6,  0, "Minato High-Speed Run", False, None),          # h=0
+            (155.0,   64.0, -0.8,  0, "C1 Ginza Fast Right", False, None),            # h=+64 (160 km/h weaving!)
+            (155.0, -112.0, -1.0,  0, "C1 Kasumigaseki Left", True, None),            # h=-48 (Signature C1 135 km/h bend!)
+            (170.0,   52.0, -0.6,  0, "Roppongi Banked Right", False, None),          # h=+4
+            (260.0,    0.0, -0.8,  0, "Expressway Backstraight", False, None),        # h=+4
+            (240.0,  -34.0, -1.2,  0, "Chiyoda Express Tunnel", False, "tunnel"),     # h=-30
+            (200.0,   62.0, -0.4,  0, "Haneda Approach Right", False, None),          # h=+32
+
+            # Sector 3: Tatsumi PA -> Bayshore Steel Bridge -> Wangan 220 km/h Final Sprint!
+            (260.0,    0.0, -0.4,  0, "Tatsumi PA Straight", False, None),            # h=+32
+            (165.0,  -88.0, -0.8,  0, "Tatsumi High-Speed Left", True, None),         # h=-56 (140 km/h drift weave!)
+            (180.0,   56.0, -0.6,  0, "Ariake Sweeper Right", False, None),           # h=0
+            (280.0,    0.0,  0.0,  0, "Tokyo Bayshore Bridge", False, "bridge"),      # h=0
+            (210.0,   46.0, -0.4,  0, "Yokohama Sweeper Right", False, None),         # h=+46
+            (210.0,  -46.0, -0.4,  0, "Final Bay Sweeper Left", False, None),         # h=0
+            (380.0,    0.0, -0.2,  0, "Wangan Midnight Finish Blast", False, None),   # h=0
+        ],
+    },
 ]
 
 
@@ -840,10 +899,11 @@ def build_road_and_terrain(samples, grid, cfg, mats):
             hi = min(n_s, i + win + 1)
             smooth_w.append(sum(raw_w[lo:hi]) / (hi - lo))
 
+        is_highway = bool(cfg.get("is_highway", False))
         t_rings = []
         for i, pt in enumerate(samples):
             w = smooth_w[i]
-            is_bridge = (pt["structure"] == "bridge")
+            is_bridge = (pt["structure"] == "bridge") or is_highway
             n1 = math.sin(i * 0.21 + side * 2.0) * 1.1
             n2 = math.cos(i * 0.13 - side * 1.4) * 1.8
 
@@ -1248,9 +1308,58 @@ def build_structures_and_props(samples, grid, cfg, mats):
                     )
 
         # ------------------------------------------------------------------
-        # E. Lush Multi-Tone Cedar / Pine / Autumn Maple Forest (strictly clear of ALL roads!)
+        # E. Lush Forest (Touge) OR Elevated Tokyo Night Skyscrapers & Expressway Signs (Wangan Highway!)
         # ------------------------------------------------------------------
-        if struct is None and i % 4 == 0:
+        is_highway = bool(cfg.get("is_highway", False))
+        if is_highway:
+            # Iconic Japanese green expressway overhead direction gantry every ~360m
+            if struct is None and i > 40 and i < n_samples - 40 and (i % 180 == 90):
+                span = rw + gw + 1.2
+                for side in (-1, 1):
+                    p = sample_point(pt, side * span, 3.3)
+                    bmesh.ops.create_cube(
+                        bm_poles,
+                        size=1.0,
+                        matrix=Matrix.Translation(p) @ rot_z @ Matrix.Diagonal((0.36, 0.36, 6.6, 1.0)),
+                    )
+                beam_p = sample_point(pt, 0.0, 6.4)
+                bmesh.ops.create_cube(
+                    bm_poles,
+                    size=1.0,
+                    matrix=Matrix.Translation(beam_p) @ rot_z @ Matrix.Diagonal((span * 2.0 + 0.5, 0.36, 0.36, 1.0)),
+                )
+                for sx in (-rw * 0.45, rw * 0.45):
+                    sign_p = sample_point(pt, sx, 6.1)
+                    bmesh.ops.create_cube(
+                        bm_sector_led,
+                        size=1.0,
+                        matrix=Matrix.Translation(sign_p) @ rot_z @ Matrix.Diagonal((4.6, 0.22, 1.6, 1.0)),
+                    )
+
+            # Tokyo Night Skyscraper Towers + Glowing City Windows flanking both sides of the elevated viaduct!
+            if struct is None and i % 14 == 0:
+                for side in (-1, 1):
+                    b_dist = guardrail_off + rng.uniform(24.0, 88.0)
+                    b_w = rng.uniform(14.0, 30.0)
+                    b_d = rng.uniform(14.0, 28.0)
+                    b_h = rng.uniform(35.0, 125.0)
+                    b_pos = sample_point(pt, side * b_dist, -26.0 + b_h * 0.5)
+                    if grid.is_clear_of_all_roads(b_pos.x, b_pos.y, guardrail_off + b_w * 0.7 + 10.0):
+                        bmesh.ops.create_cube(
+                            bm_peaks,
+                            size=1.0,
+                            matrix=Matrix.Translation(b_pos) @ rot_z @ Matrix.Diagonal((b_w, b_d, b_h, 1.0)),
+                        )
+                        # Glowing rooftop / window strip bands
+                        for lvl in (0.28, 0.55, 0.82):
+                            wl_pos = sample_point(pt, side * (b_dist - b_w * 0.52), -26.0 + b_h * lvl)
+                            bmesh.ops.create_cube(
+                                bm_city_lights,
+                                size=1.0,
+                                matrix=Matrix.Translation(wl_pos) @ rot_z @ Matrix.Diagonal((0.4, b_d * 0.72, 1.1, 1.0)),
+                            )
+
+        if not is_highway and struct is None and i % 4 == 0:
             for side in (-1, 1):
                 if rng.random() < 0.72:
                     dist = guardrail_off + rng.uniform(4.2, 14.5)
@@ -1301,7 +1410,7 @@ def build_structures_and_props(samples, grid, cfg, mats):
                     matrix=Matrix.Translation(cl) @ Matrix.Diagonal((rng.uniform(0.7, 1.7), rng.uniform(0.7, 1.7), rng.uniform(0.6, 1.4), 1.0)),
                 )
 
-        if i % 75 == 20:
+        if not is_highway and i % 75 == 20:
             for side in (-1, 1):
                 p_dist = rng.uniform(145.0, 260.0)
                 p_h = rng.uniform(95.0, 195.0)
@@ -1535,7 +1644,7 @@ def audit_road_clearance(samples, cfg):
 
 def build_map(cfg):
     clear_scene()
-    asphalt_tex = os.path.join(TEX_DIR, "touge_asphalt.png")
+    asphalt_tex = os.path.join(TEX_DIR, cfg.get("asphalt_tex", "touge_asphalt.png"))
     chevron_tex = os.path.join(TEX_DIR, "chevron_arrow.png")
     banner_tex = os.path.join(TEX_DIR, cfg["banner_tex"])
     pal = cfg["palette"]
@@ -1591,5 +1700,9 @@ def build_map(cfg):
 
 
 if __name__ == "__main__":
+    only = os.environ.get("ONLY_MAPS", "").strip()
+    allow = {x.strip() for x in only.split(",") if x.strip()} if only else None
     for m in MAPS:
+        if allow is not None and m["id"] not in allow:
+            continue
         build_map(m)
