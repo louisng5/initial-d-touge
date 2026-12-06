@@ -337,11 +337,12 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       top150GripDegS: +topSpeedYaw.toFixed(1),
     });
 
-    // Extreme low speed (15 km/h) stays physically bounded (< 95 deg/s)
-    expect(crawlYaw).toBeLessThan(95);
-    // Hairpin drift (42 km/h) has strong authority (> 105 deg/s) and > 3x faster than 112 km/h drift
-    expect(hairpinDriftYaw).toBeGreaterThan(105);
-    expect(hairpinDriftYaw / fastDriftYaw).toBeGreaterThan(2.8);
+    // Extreme low speed (15 km/h) stays physically grounded (< 60 deg/s)
+    expect(crawlYaw).toBeLessThan(60);
+    // Hairpin drift (42 km/h) is realistic & weighty (68-100 deg/s, NEVER crazy 140+ deg/s spinning!)
+    expect(hairpinDriftYaw).toBeGreaterThan(68);
+    expect(hairpinDriftYaw).toBeLessThan(100);
+    expect(hairpinDriftYaw / fastDriftYaw).toBeGreaterThan(2.2);
     // Very high speed (150 km/h) hits clean floor and STILL turns (>= 30 deg/s, never dead!)
     expect(topSpeedYaw).toBeGreaterThan(30);
     expect(topSpeedYaw).toBeLessThan(48);

@@ -359,28 +359,29 @@ export class FastBoatDriftCar {
     );
 
     const isPro = this.assistMode === 'sim';
-    // Bounded LINEAR speed-to-turn curve (replaces unbounded 1/(1+v^p) hyperbola!):
-    // 1) Physical crawl ramp (0 -> 26 km/h) so extreme low speeds never spin like a top
-    // 2) Pure linear slope across the touge speed band (35 -> 110 km/h)
-    // 3) Hard high-speed floor (>= 110 km/h) so 130-170 km/h still retains clean, usable steering!
+    // Realistic, bounded LINEAR speed-to-turn curve:
+    // 1) Physical Ackermann crawl ramp (0 -> 30 km/h) so slow turns feel weighty & grounded
+    // 2) Smooth linear slope across 35 -> 110 km/h (no crazy 200°/s helicopter spins at 30-50 km/h!)
+    // 3) Hard high-speed floor (>= 110 km/h) so 130-170 km/h retains clean, usable steering
     const curSpeedKmh = speed * 3.6;
-    const lowSpeedRamp = clamp(speed / 7.2, 0, 1); // 0..26 km/h physical Ackermann ramp
+    const lowSpeedRamp = clamp(speed / 8.3, 0, 1); // 0..30 km/h physical crawl ramp
     const speedT = clamp((curSpeedKmh - 35.0) / (110.0 - 35.0), 0, 1);
 
     const driftIntensity = clamp((absBeta - 0.08) / 0.30, 0, 1);
-    const gripTurnRate = 2.10 + (0.64 - 2.10) * speedT;  // Linear: 2.10 rad/s (<=35 km/h) -> 0.64 rad/s (>=110 km/h)
-    const driftTurnRate = 2.40 + (0.50 - 2.40) * speedT; // Steeper linear during drift: 2.40 -> 0.50 rad/s floor
+    const gripTurnRate = 1.58 + (0.64 - 1.58) * speedT;  // Linear: 1.58 rad/s (<=35 km/h) -> 0.64 rad/s (>=110 km/h)
+    const driftTurnRate = 1.68 + (0.54 - 1.68) * speedT; // Realistic drift: 1.68 rad/s (96°/s) -> 0.54 rad/s (31°/s)
     const baseTurnRate = gripTurnRate + (driftTurnRate - gripTurnRate) * driftIntensity;
 
-    // Trail-braking (S) & Handbrake (Space) bonus also scales linearly & bounded (never crazy at low speed, never dead at high speed)
-    const hbSpeedScale = 0.95 + (0.45 - 0.95) * speedT;
+    // Modest, realistic trail-brake / handbrake turn-in bonus (hard-capped at 2.15 rad/s = 123°/s!)
+    const hbSpeedScale = 0.90 + (0.45 - 0.90) * speedT;
     const hbTurnMult =
-      1.0 + (handbrake * 0.65 + brake * 0.28 + this.clutchKickBoost * 0.25) * hbSpeedScale;
+      1.0 + (handbrake * 0.62 + brake * 0.16 + this.clutchKickBoost * 0.18) * hbSpeedScale;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
 
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
-    const targetYawRate =
+    const rawTargetYaw =
       -this.steerInputFiltered * baseTurnRate * hbTurnMult * lowSpeedRamp * reverseSign;
+    const targetYawRate = clamp(rawTargetYaw, -2.15, 2.15);
 
     // Boat-like rotational inertia: responsive turn-in, crisp settling to 0 when you let go of A/D!
     const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? 8.6 : 10.4) : 14.0;
