@@ -21,6 +21,7 @@ async function bootstrap() {
   const btnStart = document.getElementById('btn-start') as HTMLButtonElement;
   const btnRetry = document.getElementById('btn-retry') as HTMLButtonElement;
 
+  const btnDayNight = document.getElementById('btn-daynight') as HTMLButtonElement;
   const btnEngine = document.getElementById('btn-engine') as HTMLButtonElement;
   const btnAssist = document.getElementById('btn-assist') as HTMLButtonElement;
   const btnTrans = document.getElementById('btn-trans') as HTMLButtonElement;
@@ -126,6 +127,7 @@ async function bootstrap() {
   // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
   await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
   actorsRenderer.syncConfiguration(actors);
+  actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
   actorsRenderer.update(actors, car.x, car.z, 0);
   hud.setTrack(trackData, initialCfg);
   btnHairpins.textContent = initialCfg.jumpLabel;
@@ -178,6 +180,7 @@ async function bootstrap() {
     }
     actors.configure(track, currentMapId, currentModeId, car.trackProj.s);
     actorsRenderer.syncConfiguration(actors);
+    actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
     actorsRenderer.update(actors, car.x, car.z, 0);
     syncMapSelectorUI(currentMapId);
   }
@@ -211,6 +214,7 @@ async function bootstrap() {
       vfx.clearSkidMarks();
       actors.configure(nextTrack, mapId, currentModeId, nextTrack.data.startS);
       actorsRenderer.syncConfiguration(actors);
+      actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
       actorsRenderer.update(actors, car.x, car.z, 0);
       hud.setTrack(trackData, cfg);
       sceneMgr.snapCamera(car);
@@ -272,6 +276,20 @@ async function bootstrap() {
   });
 
   // Quick-tuning controls
+  function syncDayNightButton() {
+    const isDay = sceneMgr.timeOfDay === 'day';
+    btnDayNight.textContent = isDay ? 'DAY 日間 [L]' : 'NIGHT 夜間 [L]';
+    btnDayNight.classList.toggle('active', isDay);
+  }
+  syncDayNightButton();
+
+  btnDayNight.addEventListener('click', () => {
+    const mode = sceneMgr.toggleTimeOfDay();
+    actorsRenderer.setTimeOfDay(mode);
+    syncDayNightButton();
+    btnDayNight.blur();
+  });
+
   btnEngine.addEventListener('click', () => {
     currentEngine = currentEngine === 'stock-4age' ? 'group-a-20v' : 'stock-4age';
     car.setEngineSpec(currentEngine);
@@ -333,14 +351,30 @@ async function bootstrap() {
 
   // Main 60-120fps render loop
   let lastTime = performance.now();
+  let fpsFrameCount = 0;
+  let fpsWindowStart = lastTime;
+  let currentFps = 60;
 
   function tick(now: number) {
     requestAnimationFrame(tick);
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
+    fpsFrameCount++;
+    const fpsElapsed = now - fpsWindowStart;
+    if (fpsElapsed >= 400) {
+      currentFps = Math.round((fpsFrameCount * 1000) / fpsElapsed);
+      fpsFrameCount = 0;
+      fpsWindowStart = now;
+    }
+
     const actions = input.consumeActions();
     if (actions.toggleHeadlights) sceneMgr.toggleHeadlights();
+    if (actions.toggleDayNight) {
+      const mode = sceneMgr.toggleTimeOfDay();
+      actorsRenderer.setTimeOfDay(mode);
+      syncDayNightButton();
+    }
     if (actions.cycleCamera) sceneMgr.cycleCamera();
     if (actions.toggleTelemetry) hud.toggleTelemetry();
     if (actions.toggleTuning) {
@@ -386,7 +420,16 @@ async function bootstrap() {
       sound.update(dt, tel, controls.throttle);
     }
 
-    hud.update(tel, car.x, car.z, car.yaw, sceneMgr.headlightsOn, actorsSnap);
+    hud.update(
+      tel,
+      car.x,
+      car.z,
+      car.yaw,
+      sceneMgr.headlightsOn,
+      actorsSnap,
+      currentFps,
+      sceneMgr.timeOfDay === 'night'
+    );
     if (tuningPanel.visible) {
       tuningPanel.drawCurve(tel.speedKmh, tel.isDrifting);
     }

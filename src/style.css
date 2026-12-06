@@ -1,6 +1,6 @@
 :root {
-  --bg-glass: rgba(8, 13, 24, 0.78);
-  --border-glass: rgba(255, 255, 255, 0.14);
+  --bg-glass: rgba(8, 13, 24, 0.86);
+  --border-glass: rgba(255, 255, 255, 0.16);
   --accent-red: #ef4444;
   --accent-amber: #f59e0b;
   --accent-cyan: #22d3ee;
@@ -53,7 +53,6 @@ body,
 .glass-card {
   background: var(--bg-glass);
   border: 1px solid var(--border-glass);
-  backdrop-filter: blur(10px);
   border-radius: 10px;
 }
 
@@ -271,9 +270,8 @@ body,
 }
 
 .battle-banner {
-  background: rgba(8, 13, 24, 0.84);
-  border: 1px solid rgba(250, 204, 21, 0.42);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 13, 24, 0.90);
+  border: 1px solid rgba(250, 204, 21, 0.48);
   border-radius: 10px;
   padding: 7px 14px 9px;
   min-width: 300px;
@@ -356,9 +354,8 @@ body,
   transform: scale(0.92);
   transition: all 0.15s ease;
   text-align: center;
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2), rgba(245, 158, 11, 0.25));
-  border: 1px solid rgba(251, 191, 36, 0.55);
-  backdrop-filter: blur(8px);
+  background: linear-gradient(135deg, rgba(24, 16, 16, 0.86), rgba(45, 28, 10, 0.88));
+  border: 1px solid rgba(251, 191, 36, 0.62);
   padding: 6px 20px;
   border-radius: 10px;
 }
@@ -805,10 +802,9 @@ body,
   right: 16px;
   bottom: 48px;
   width: 332px;
-  background: rgba(8, 13, 24, 0.90);
-  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(8, 13, 24, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.38);
   border-top: 3px solid var(--accent-amber);
-  backdrop-filter: blur(12px);
   border-radius: 12px;
   display: flex;
   flex-direction: column;

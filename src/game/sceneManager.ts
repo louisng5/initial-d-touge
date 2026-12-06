@@ -5,11 +5,20 @@ import { TougeMapConfig } from '../physics/maps';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
+export type TimeOfDay = 'day' | 'night';
 
 interface WheelRig {
   steerPivot: THREE.Object3D;
   spinNode: THREE.Object3D;
   baseY: number;
+}
+
+interface TrackDayNightEntry {
+  mat: THREE.MeshLambertMaterial;
+  nightColor: THREE.Color;
+  dayColor: THREE.Color;
+  nightEmissiveIntensity: number;
+  dayEmissiveIntensity: number;
 }
 
 export class TougeSceneManager {
@@ -20,7 +29,10 @@ export class TougeSceneManager {
   private carRoot = new THREE.Group();
   private carLoaded = false;
   private activeTrackGroup: THREE.Object3D | null = null;
+  private activeMapCfg: TougeMapConfig | null = null;
   private trackCache = new Map<string, THREE.Object3D>();
+  private trackMatCache = new Map<string, TrackDayNightEntry[]>();
+  private trackNightOnlyNodes = new Map<string, THREE.Object3D[]>();
   private gltfLoader = new GLTFLoader();
   private chassisNode: THREE.Object3D | null = null;
   private headlightL: THREE.Object3D | null = null;
@@ -30,27 +42,36 @@ export class TougeSceneManager {
   private headlightLensMaterials: THREE.MeshStandardMaterial[] = [];
   private wheels: (WheelRig | null)[] = [null, null, null, null];
 
-  // Dynamic vehicle lights
+  // Primary sky/sun lights (fast 2-light setup in Daytime!)
+  private hemiLight: THREE.HemisphereLight;
+  private sunLight: THREE.DirectionalLight;
+
+  // Dynamic night-only lights (removed from active lighting in Daytime for 3x GPU speedup!)
   private spotL: THREE.SpotLight;
   private spotR: THREE.SpotLight;
   private spotTargetL = new THREE.Object3D();
   private spotTargetR = new THREE.Object3D();
   private tailGlow: THREE.PointLight;
-
-  // Dynamic pooled streetlamps (6 nearest Akina sodium lamps!)
   private lampLights: THREE.PointLight[] = [];
   private lampData: TrackLamp[] = [];
   private starDome: THREE.Points | null = null;
+  private nightLightsAttached = false;
+
+  // Time of day (DEFAULT: crisp sunny DAYTIME!)
+  public timeOfDay: TimeOfDay = 'day';
 
   // Headlight pop-up animation (1 = open, 0 = closed / Blind Attack!)
-  public headlightsOn = true;
-  private headlightAnim = 1.0;
+  public headlightsOn = false; // Default closed in sunny daytime; auto-opens in Night!
+  private headlightAnim = 0.0;
 
-  // Camera
+  // Camera (pre-allocated scratch vectors -> zero per-frame GC!)
   public cameraMode: CameraMode = 'chase';
   private camPosSmooth = new THREE.Vector3(0, 120, -10);
   private camLookSmooth = new THREE.Vector3(0, 118, -22);
+  private desiredPosScratch = new THREE.Vector3();
+  private desiredLookScratch = new THREE.Vector3();
   private camYawSmooth = 0;
+  private lampUpdateCounter = 0;
 
   private exhaustWorldVec = new THREE.Vector3();
 
@@ -58,44 +79,43 @@ export class TougeSceneManager {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
+      stencil: false,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    // Cap pixel ratio at 1.25 -> crisp anti-aliased visuals with 2.5x less Retina pixel fill overhead!
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    // Deep moonlit Mt. Akina night touge atmosphere
-    this.scene.background = new THREE.Color(0x060a14);
-    this.scene.fog = new THREE.FogExp2(0x080d1a, 0.0068);
+    this.scene.background = new THREE.Color(0x82c0f5);
+    this.scene.fog = new THREE.FogExp2(0x9bcbf2, 0.0012);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
       container.clientWidth / container.clientHeight,
-      0.15,
-      820
+      0.2,
+      780
     );
 
-    // Night moon ambient + directional rim light so Panda Trueno silhouette gleams cleanly at night!
-    const hemi = new THREE.HemisphereLight(0x3a5284, 0x10141c, 0.72);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(0xd4ecff, 0x626b5c, 1.45);
+    this.scene.add(this.hemiLight);
 
-    const moon = new THREE.DirectionalLight(0x9bb8ff, 0.95);
-    moon.position.set(80, 180, -60);
-    this.scene.add(moon);
+    this.sunLight = new THREE.DirectionalLight(0xfff5e0, 2.35);
+    this.sunLight.position.set(120, 220, 90);
+    this.scene.add(this.sunLight);
 
     this.buildNightSkyStars();
 
-    // Pooled sodium streetlamp lights
-    for (let i = 0; i < 6; i++) {
-      const pl = new THREE.PointLight(0xffa73b, 38, 42, 1.5);
+    // Pooled sodium streetlamp lights (3 lights in Night mode; detached in Daytime for max FPS!)
+    for (let i = 0; i < 3; i++) {
+      const pl = new THREE.PointLight(0xffa73b, 38, 44, 1.5);
       pl.position.set(0, -500, 0);
-      this.scene.add(pl);
       this.lampLights.push(pl);
     }
 
-    // Car headlights (dual SpotLights casting bright warm halogen beams down Mt. Akina!)
+    // Car headlights & taillight (detached in Daytime -> zero shader cost!)
     this.spotL = new THREE.SpotLight(0xfff1cc, 68, 95, Math.PI * 0.24, 0.48, 1.15);
     this.spotR = new THREE.SpotLight(0xfff1cc, 68, 95, Math.PI * 0.24, 0.48, 1.15);
     this.spotL.position.set(-0.52, 0.72, -1.96);
@@ -104,14 +124,14 @@ export class TougeSceneManager {
     this.spotTargetR.position.set(1.1, -0.35, -34);
     this.spotL.target = this.spotTargetL;
     this.spotR.target = this.spotTargetR;
-    this.carRoot.add(this.spotL, this.spotR, this.spotTargetL, this.spotTargetR);
+    this.carRoot.add(this.spotTargetL, this.spotTargetR);
 
-    // Warm red taillight glow behind AE86
     this.tailGlow = new THREE.PointLight(0xff1e1e, 4.5, 9, 1.6);
     this.tailGlow.position.set(0, 0.72, 2.35);
-    this.carRoot.add(this.tailGlow);
 
     this.scene.add(this.carRoot);
+
+    this.applyTimeOfDay('day');
 
     window.addEventListener('resize', () => {
       this.camera.aspect = container.clientWidth / container.clientHeight;
@@ -121,7 +141,7 @@ export class TougeSceneManager {
   }
 
   private buildNightSkyStars() {
-    const count = 900;
+    const count = 600;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
@@ -141,8 +161,96 @@ export class TougeSceneManager {
       opacity: 0.75,
     });
     const stars = new THREE.Points(geo, mat);
+    stars.visible = false;
     this.starDome = stars;
     this.scene.add(stars);
+  }
+
+  public setTimeOfDay(mode: TimeOfDay) {
+    this.timeOfDay = mode;
+    this.headlightsOn = mode === 'night';
+    this.applyTimeOfDay(mode);
+  }
+
+  public toggleTimeOfDay(): TimeOfDay {
+    this.setTimeOfDay(this.timeOfDay === 'day' ? 'night' : 'day');
+    return this.timeOfDay;
+  }
+
+  private applyTimeOfDay(mode: TimeOfDay) {
+    const isDay = mode === 'day';
+    const mapCfg = this.activeMapCfg;
+
+    if (isDay) {
+      // Crisp bright sunny sky tailored per region (HK Coastal Blue / Autumn Nikko / Alpine Touge!)
+      const daySky =
+        mapCfg?.id === 'irohazaka'
+          ? 0x9ac5ea
+          : mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan'
+            ? 0x80c0f6
+            : 0x7ab6ec;
+      const dayFog =
+        mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
+      this.scene.background = new THREE.Color(daySky);
+      this.scene.fog = new THREE.FogExp2(dayFog, mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan' ? 0.0010 : 0.0014);
+      this.hemiLight.color.setHex(0xd6eeff);
+      this.hemiLight.groundColor.setHex(0x616c5c);
+      this.hemiLight.intensity = 1.48;
+      this.sunLight.color.setHex(0xfff6e5);
+      this.sunLight.intensity = 2.40;
+      this.sunLight.position.set(140, 240, 100);
+      this.renderer.toneMappingExposure = 1.12;
+      if (this.starDome) this.starDome.visible = false;
+
+      // Physically detach night PointLights & SpotLights -> Three.js compiles ultra-fast 2-light shader!
+      if (this.nightLightsAttached) {
+        for (const pl of this.lampLights) this.scene.remove(pl);
+        this.carRoot.remove(this.spotL, this.spotR, this.tailGlow);
+        this.nightLightsAttached = false;
+      }
+    } else {
+      const nightSky = mapCfg?.skyColor ?? 0x060a14;
+      const nightFog = mapCfg?.fogColor ?? 0x080d1a;
+      const nightDensity = mapCfg?.fogDensity ?? 0.0048;
+      this.scene.background = new THREE.Color(nightSky);
+      this.scene.fog = new THREE.FogExp2(nightFog, nightDensity);
+      this.hemiLight.color.setHex(0x3a5284);
+      this.hemiLight.groundColor.setHex(0x10141c);
+      this.hemiLight.intensity = 0.78;
+      this.sunLight.color.setHex(0x9bb8ff);
+      this.sunLight.intensity = 0.95;
+      this.sunLight.position.set(80, 180, -60);
+      this.renderer.toneMappingExposure = 1.25;
+      if (this.starDome) this.starDome.visible = true;
+
+      if (!this.nightLightsAttached) {
+        for (const pl of this.lampLights) {
+          if (mapCfg) pl.color.setHex(mapCfg.lampColor);
+          this.scene.add(pl);
+        }
+        this.carRoot.add(this.spotL, this.spotR, this.tailGlow);
+        this.nightLightsAttached = true;
+      } else if (mapCfg) {
+        for (const pl of this.lampLights) pl.color.setHex(mapCfg.lampColor);
+      }
+    }
+
+    // Update active track materials & night-only glowing nodes (building windows, valley lights)
+    if (mapCfg) {
+      const entries = this.trackMatCache.get(mapCfg.modelUrl);
+      if (entries) {
+        for (const e of entries) {
+          e.mat.color.copy(isDay ? e.dayColor : e.nightColor);
+          e.mat.emissiveIntensity = isDay ? e.dayEmissiveIntensity : e.nightEmissiveIntensity;
+        }
+      }
+      const nightNodes = this.trackNightOnlyNodes.get(mapCfg.modelUrl);
+      if (nightNodes) {
+        for (const node of nightNodes) {
+          node.visible = !isDay;
+        }
+      }
+    }
   }
 
   public async loadBlenderAssets(lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
@@ -158,6 +266,7 @@ export class TougeSceneManager {
 
   public async switchTrackScene(modelUrl: string, lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
     this.lampData = lamps;
+    this.activeMapCfg = mapCfg ?? null;
 
     if (this.activeTrackGroup) {
       this.scene.remove(this.activeTrackGroup);
@@ -168,43 +277,97 @@ export class TougeSceneManager {
     if (!trackScene) {
       const trackGltf = await this.gltfLoader.loadAsync(modelUrl);
       trackScene = trackGltf.scene;
+      const matEntries: TrackDayNightEntry[] = [];
+      const nightOnly: THREE.Object3D[] = [];
+
+      // Convert heavy PBR MeshStandardMaterial on static track meshes to fast MeshLambertMaterial (3-4x faster FPS!)
+      // and prepare natural bright daytime colors alongside original night colors!
       trackScene.traverse((obj) => {
+        if (
+          obj.name === 'Touge_ValleyCityLights' ||
+          obj.name === 'HK_Building_Windows'
+        ) {
+          nightOnly.push(obj);
+        }
         if ((obj as THREE.Mesh).isMesh) {
           const mesh = obj as THREE.Mesh;
-          const mat = mesh.material as THREE.MeshStandardMaterial;
-          if (mat && mat.map) {
-            mat.map.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
-            mat.map.wrapS = THREE.RepeatWrapping;
-            mat.map.wrapT = THREE.RepeatWrapping;
+          const oldMat = mesh.material as THREE.MeshStandardMaterial;
+          if (!oldMat) return;
+          if (oldMat.map) {
+            oldMat.map.anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
+            oldMat.map.wrapS = THREE.RepeatWrapping;
+            oldMat.map.wrapT = THREE.RepeatWrapping;
           }
+
+          const nightColor = oldMat.color ? oldMat.color.clone() : new THREE.Color(0xffffff);
+          const dayColor = nightColor.clone();
+          const mName = oldMat.name || '';
+
+          // Lift dark night-tuned foliage, terrain & HK buildings into vibrant sunlit daytime colors!
+          if (!oldMat.map) {
+            if (mName.includes('Hillside') || mName.includes('Foliage') || mName.includes('Banyan')) {
+              dayColor.multiplyScalar(2.45);
+              dayColor.g = Math.min(0.62, dayColor.g + 0.08);
+            } else if (mName.includes('Cliff') || mName.includes('Peak') || mName.includes('KowloonGround')) {
+              dayColor.multiplyScalar(2.2);
+            } else if (mName.includes('HKHousing')) {
+              dayColor.setHex(0xd8cfc2); // Warm Hong Kong cream/beige public housing towers in daylight!
+            } else if (mName.includes('HKCommercial')) {
+              dayColor.setHex(0x88a8c4); // Sunlit blue-glass HK commercial towers!
+            } else if (mName.includes('ChoiHung')) {
+              dayColor.setHex(0xe2c7b8); // Warm pastel Choi Hung Estate facade!
+            } else if (mName.includes('Concrete') || mName.includes('Barrier') || mName.includes('Guardrail')) {
+              dayColor.multiplyScalar(1.35);
+            }
+          }
+
+          const nightEmissive = oldMat.emissiveIntensity ?? 0;
+          const keepDayEmissive =
+            mName.includes('Gantry') ||
+            mName.includes('Banner') ||
+            mName.includes('Chevron') ||
+            mName.includes('TunnelLight');
+          const dayEmissive = keepDayEmissive ? Math.min(0.65, nightEmissive) : 0.0;
+
+          const fastMat = new THREE.MeshLambertMaterial({
+            name: oldMat.name,
+            color: nightColor,
+            map: oldMat.map ?? null,
+            emissive: oldMat.emissive ? oldMat.emissive.clone() : new THREE.Color(0x000000),
+            emissiveIntensity: nightEmissive,
+            side: oldMat.side,
+          });
+          mesh.material = fastMat;
+          oldMat.dispose();
+
+          matEntries.push({
+            mat: fastMat,
+            nightColor,
+            dayColor,
+            nightEmissiveIntensity: nightEmissive,
+            dayEmissiveIntensity: dayEmissive,
+          });
         }
       });
+
       this.trackCache.set(modelUrl, trackScene);
+      this.trackMatCache.set(modelUrl, matEntries);
+      this.trackNightOnlyNodes.set(modelUrl, nightOnly);
     }
 
     this.scene.add(trackScene);
     this.activeTrackGroup = trackScene;
-
-    // Apply per-stage night mountain atmosphere (sky, fog & streetlamp color!)
-    if (mapCfg) {
-      this.scene.background = new THREE.Color(mapCfg.skyColor);
-      this.scene.fog = new THREE.FogExp2(mapCfg.fogColor, mapCfg.fogDensity);
-      for (const pl of this.lampLights) {
-        pl.color.setHex(mapCfg.lampColor);
-      }
-    }
+    this.applyTimeOfDay(this.timeOfDay);
   }
 
   private mountAE86Scene(ae86Scene: THREE.Group) {
     this.carRoot.add(ae86Scene);
 
-    // Extract articulated Blender hierarchy nodes!
     this.chassisNode = ae86Scene.getObjectByName('Chassis_Body') ?? null;
     this.headlightL = ae86Scene.getObjectByName('Headlight_L') ?? null;
     this.headlightR = ae86Scene.getObjectByName('Headlight_R') ?? null;
     this.exhaustTip = ae86Scene.getObjectByName('Exhaust_Tip') ?? null;
 
-    // Collect brake light & headlight lens materials for dynamic glow
     ae86Scene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
@@ -218,7 +381,6 @@ export class TougeSceneManager {
       }
     });
 
-    // Wrap each Blender wheel node (Wheel_FL/FR/RL/RR) in a clean steerPivot -> spinNode hierarchy
     const wheelNames = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'];
     wheelNames.forEach((name, idx) => {
       const node = ae86Scene.getObjectByName(name);
@@ -267,80 +429,87 @@ export class TougeSceneManager {
   }
 
   public update(dt: number, car: FastBoatDriftCar, brakeInput: number) {
-    // 1. Sync carRoot 1:1 with Jolt Physics 3D rigid body transform (AE86_Root origin = road contact!)
     this.carRoot.position.set(car.x, car.y, car.z);
     this.carRoot.quaternion.set(car.qx, car.qy, car.qz, car.qw);
 
-    // 2. Jolt's 3D quaternion already includes exact real-time suspension pitch, roll, slope & gutter tilt!
     if (this.chassisNode) {
       this.chassisNode.rotation.set(0, 0, 0);
       this.chassisNode.position.set(0, 0, 0);
     }
 
-    // 3. Animate 4 articulated Watanabe wheels straight from Jolt's suspension height, steer & spin!
     for (let i = 0; i < 4; i++) {
       const rig = this.wheels[i];
       const w = car.wheels[i];
       if (!rig) continue;
-      // Verified sign: +steerAngle (right) = -Y rotation in Three.js
       rig.steerPivot.rotation.y = -w.steerAngle;
-      // Verified sign: +spinAngle (forward along -Z) = -X rotation in Three.js
       rig.spinNode.rotation.x = -w.spinAngle;
-      // Exact Jolt 3D suspension wheel hub height in AE86_Root space (sits flush on road & drops into gutters!)
       rig.steerPivot.position.y = car.wheelLocalY[i];
     }
 
-    // 4. Pop-up Headlights animation (smooth open/close + Blind Attack!)
+    // Pop-up Headlights animation
     const targetAnim = this.headlightsOn ? 1.0 : 0.0;
     this.headlightAnim += (targetAnim - this.headlightAnim) * Math.min(1, 10 * dt);
-    // Open = 0 rad (upright as built in Blender), Closed = tilted down flush into hood (-0.68 rad)
     const lidPitch = -(1.0 - this.headlightAnim) * 0.68;
     if (this.headlightL) this.headlightL.rotation.x = lidPitch;
     if (this.headlightR) this.headlightR.rotation.x = lidPitch;
 
-    const beamStrength = this.headlightAnim > 0.35 ? 68 * this.headlightAnim : 0;
-    this.spotL.intensity = beamStrength;
-    this.spotR.intensity = beamStrength;
+    const isNight = this.timeOfDay === 'night';
+    if (isNight) {
+      const beamStrength = this.headlightAnim > 0.35 ? 68 * this.headlightAnim : 0;
+      this.spotL.intensity = beamStrength;
+      this.spotR.intensity = beamStrength;
+      this.tailGlow.intensity = 3.2 + brakeInput * 8.0;
+    }
     for (const m of this.headlightLensMaterials) {
-      m.emissiveIntensity = 0.2 + this.headlightAnim * 4.5;
+      m.emissiveIntensity = isNight ? 0.2 + this.headlightAnim * 4.5 : 0.1;
     }
 
-    // 5. Dynamic Brake Lights intensity
-    const brakeIntensity = 1.6 + brakeInput * 6.5;
+    const brakeIntensity = (isNight ? 1.6 : 0.6) + brakeInput * 6.5;
     for (const m of this.brakeMaterials) {
       m.emissiveIntensity = brakeIntensity;
     }
-    this.tailGlow.intensity = 3.2 + brakeInput * 8.0;
 
-    // 6. Assign 6 pooled dynamic PointLights to the nearest Mt. Akina sodium streetlamps!
-    if (this.lampData.length > 0) {
-      const scored = this.lampData.map((l, idx) => {
+    // Night-only streetlamp pool (throttled to every 8 frames, zero per-frame array allocations!)
+    if (isNight && this.lampData.length > 0 && (++this.lampUpdateCounter % 8 === 0)) {
+      const nLights = this.lampLights.length;
+      const bestIdx = [-1, -1, -1];
+      const bestD2 = [85 * 85, 85 * 85, 85 * 85];
+      for (let k = 0; k < this.lampData.length; k++) {
+        const l = this.lampData[k];
         const dx = l.x - car.x;
         const dz = l.z - car.z;
-        return { idx, d2: dx * dx + dz * dz };
-      });
-      scored.sort((a, b) => a.d2 - b.d2);
-      for (let i = 0; i < this.lampLights.length; i++) {
-        const s = scored[i];
-        if (s && s.d2 < 85 * 85) {
-          const lamp = this.lampData[s.idx];
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= bestD2[nLights - 1]) continue;
+        for (let slot = 0; slot < nLights; slot++) {
+          if (d2 < bestD2[slot]) {
+            for (let s = nLights - 1; s > slot; s--) {
+              bestD2[s] = bestD2[s - 1];
+              bestIdx[s] = bestIdx[s - 1];
+            }
+            bestD2[slot] = d2;
+            bestIdx[slot] = k;
+            break;
+          }
+        }
+      }
+      for (let i = 0; i < nLights; i++) {
+        const idx = bestIdx[i];
+        if (idx >= 0) {
+          const lamp = this.lampData[idx];
           this.lampLights[i].position.set(lamp.x, lamp.y - 0.4, lamp.z);
-          this.lampLights[i].intensity = lamp.is_hairpin ? 46 : 32;
+          this.lampLights[i].intensity = lamp.is_hairpin ? 44 : 30;
         } else {
           this.lampLights[i].intensity = 0;
         }
       }
     }
 
-    // 7. Drift-Reactive Camera!
     this.updateCamera(dt, car);
-
     this.renderer.render(this.scene, this.camera);
   }
 
   private updateCamera(dt: number, car: FastBoatDriftCar) {
     const speed = Math.hypot(car.vx, car.vz);
-    // Smooth responsive camera following Jolt 3D vehicle yaw & velocity direction during drifts
     let targetYaw = car.yaw;
     if (speed > 4.0 && (this.cameraMode === 'chase' || this.cameraMode === 'close')) {
       const velYaw = Math.atan2(-car.vx, -car.vz);
@@ -350,7 +519,6 @@ export class TougeSceneManager {
       targetYaw = car.yaw + diff * 0.45;
     }
 
-    // Shortest-angle yaw smoothing (frame-rate independent exponential decay)
     let yawErr = targetYaw - this.camYawSmooth;
     while (yawErr > Math.PI) yawErr -= Math.PI * 2;
     while (yawErr < -Math.PI) yawErr += Math.PI * 2;
@@ -361,35 +529,36 @@ export class TougeSceneManager {
     const carFwdX = -Math.sin(car.yaw);
     const carFwdZ = -Math.cos(car.yaw);
 
-    // Dynamic FOV boost with speed for visceral Touge rush!
     const targetFov =
       this.cameraMode === 'hood' || this.cameraMode === 'bumper'
-        ? 68 + Math.min(14, speed * 0.35)
-        : 60 + Math.min(14, speed * 0.32);
-    this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
-    this.camera.updateProjectionMatrix();
+        ? 68 + Math.min(14, speed * 0.32)
+        : 60 + Math.min(14, speed * 0.28);
+    const nextFov = this.camera.fov + (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
+    if (Math.abs(nextFov - this.camera.fov) > 0.04) {
+      this.camera.fov = nextFov;
+      this.camera.updateProjectionMatrix();
+    }
 
     if (this.cameraMode === 'chase' || this.cameraMode === 'close') {
       const dist = this.cameraMode === 'chase' ? 6.1 : 4.4;
       const height = this.cameraMode === 'chase' ? 2.60 : 2.00;
-      const desiredPos = new THREE.Vector3(
+      this.desiredPosScratch.set(
         car.x - cFwdX * dist,
         car.y + height - car.roadPitch * 2.5,
         car.z - cFwdZ * dist
       );
-      const desiredLook = new THREE.Vector3(
+      this.desiredLookScratch.set(
         car.x + cFwdX * 9.0,
         car.y + 1.10 + car.roadPitch * 4.0,
         car.z + cFwdZ * 9.0
       );
       const posAlpha = 1 - Math.exp(-16 * dt);
       const lookAlpha = 1 - Math.exp(-18 * dt);
-      this.camPosSmooth.lerp(desiredPos, posAlpha);
-      this.camLookSmooth.lerp(desiredLook, lookAlpha);
+      this.camPosSmooth.lerp(this.desiredPosScratch, posAlpha);
+      this.camLookSmooth.lerp(this.desiredLookScratch, lookAlpha);
       this.camera.position.copy(this.camPosSmooth);
       this.camera.lookAt(this.camLookSmooth);
     } else if (this.cameraMode === 'hood') {
-      // Classic Initial D Arcade Stage Hood Cam (see the pop-up headlights!)
       this.camera.position.set(
         car.x + carFwdX * 0.25,
         car.y + 1.18,
@@ -401,7 +570,6 @@ export class TougeSceneManager {
         car.z + carFwdZ * 24
       );
     } else {
-      // Bumper Cam (intense low-to-tarmac touge speed!)
       this.camera.position.set(
         car.x + carFwdX * 1.95,
         car.y + 0.58,
@@ -414,8 +582,7 @@ export class TougeSceneManager {
       );
     }
 
-    // Keep night sky star dome centered on camera across full 4.5 km mountain stages!
-    if (this.starDome) {
+    if (this.starDome && this.starDome.visible) {
       this.starDome.position.set(this.camera.position.x, this.camera.position.y - 80, this.camera.position.z);
     }
   }

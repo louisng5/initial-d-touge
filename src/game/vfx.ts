@@ -25,19 +25,28 @@ export class DriftVFX {
   private scene: THREE.Scene;
 
   // Smoke particle pool using InstancedMesh billboards / spheres for silky 60fps
-  private readonly maxSmoke = 280;
+  private readonly maxSmoke = 140;
   private smokePool: SmokeParticle[] = [];
   private smokeMesh: THREE.InstancedMesh;
   private smokeCursor = 0;
   private smokeSpawnAccum = 0;
+  private activeSmokeCount = 0;
+  private smokeDirty = false;
   private dummy = new THREE.Object3D();
 
   // Persistent skid mark quads ring buffer
-  private readonly maxSkidQuads = 1600;
+  private readonly maxSkidQuads = 1200;
   private skidPositions: Float32Array;
   private skidGeometry: THREE.BufferGeometry;
   private skidQuadCursor = 0;
-  private prevWheelPos: (THREE.Vector3 | null)[] = [null, null, null, null];
+  private prevWheelPos: THREE.Vector3[] = [
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+    new THREE.Vector3(),
+  ];
+  private hasPrevWheel: boolean[] = [false, false, false, false];
+  private curWheelScratch = new THREE.Vector3();
 
   // Exhaust backfire flame
   private flameMesh: THREE.Mesh;
@@ -45,8 +54,8 @@ export class DriftVFX {
   constructor(scene: THREE.Scene) {
     this.scene = scene;
 
-    // 1. Sleek, light translucent tire smoke wisps (never obscuring the Panda Trueno!)
-    const smokeGeo = new THREE.IcosahedronGeometry(0.18, 1);
+    // 1. Sleek, light translucent tire smoke wisps (low-poly icosahedron for high FPS!)
+    const smokeGeo = new THREE.IcosahedronGeometry(0.18, 0);
     const smokeMat = new THREE.MeshLambertMaterial({
       color: 0xe2e8f0,
       transparent: true,
@@ -113,9 +122,18 @@ export class DriftVFX {
   public clearSkidMarks() {
     this.skidPositions.fill(0);
     this.skidGeometry.attributes.position.needsUpdate = true;
-    this.prevWheelPos = [null, null, null, null];
-    for (const p of this.smokePool) {
-      p.alive = false;
+    this.hasPrevWheel = [false, false, false, false];
+    if (this.activeSmokeCount > 0 || this.smokeDirty) {
+      this.dummy.position.set(0, -999, 0);
+      this.dummy.scale.setScalar(0.001);
+      this.dummy.updateMatrix();
+      for (let i = 0; i < this.maxSmoke; i++) {
+        this.smokePool[i].alive = false;
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.smokeMesh.instanceMatrix.needsUpdate = true;
+      this.activeSmokeCount = 0;
+      this.smokeDirty = false;
     }
   }
 
@@ -138,28 +156,35 @@ export class DriftVFX {
       const w = wheels[i];
       const contactY = w.worldY - 0.275;
 
-      // Skid marks on tarmac
+      // Skid marks on tarmac (zero per-frame Vector3 allocation)
       if (w.skidIntensity > 0.14 && w.loadFz > 200) {
-        const cur = new THREE.Vector3(w.worldX, contactY + 0.03, w.worldZ);
-        const prev = this.prevWheelPos[i];
-        if (prev && prev.distanceTo(cur) > 0.14 && prev.distanceTo(cur) < 3.0) {
-          this.addSkidQuad(prev, cur, rightX, rightZ, 0.105);
-          this.prevWheelPos[i] = cur;
-        } else if (!prev) {
-          this.prevWheelPos[i] = cur;
+        this.curWheelScratch.set(w.worldX, contactY + 0.03, w.worldZ);
+        if (this.hasPrevWheel[i]) {
+          const prev = this.prevWheelPos[i];
+          const distSq = prev.distanceToSquared(this.curWheelScratch);
+          if (distSq > 0.0196 && distSq < 9.0) {
+            this.addSkidQuad(prev, this.curWheelScratch, rightX, rightZ, 0.105);
+            prev.copy(this.curWheelScratch);
+          } else if (distSq >= 9.0) {
+            prev.copy(this.curWheelScratch);
+          }
+        } else {
+          this.prevWheelPos[i].copy(this.curWheelScratch);
+          this.hasPrevWheel[i] = true;
         }
       } else {
-        this.prevWheelPos[i] = null;
+        this.hasPrevWheel[i] = false;
       }
 
       // Smoke puffs (only when genuinely drifting/spinning tires, crisp touge wisps)
       if (spawnSmokeNow && w.skidIntensity > 0.24 && w.loadFz > 300) {
         const p = this.smokePool[this.smokeCursor];
         this.smokeCursor = (this.smokeCursor + 1) % this.maxSmoke;
+        if (!p.alive) this.activeSmokeCount++;
         const intensity = Math.min(1, w.skidIntensity * (0.65 + (w.tireTemp - 50) / 120));
         p.alive = true;
         p.age = 0;
-        p.maxAge = 0.55 + intensity * 0.65;
+        p.maxAge = 0.52 + intensity * 0.58;
         p.x = w.worldX + (Math.random() - 0.5) * 0.14;
         p.y = contactY + 0.08;
         p.z = w.worldZ + (Math.random() - 0.5) * 0.14;
@@ -168,43 +193,44 @@ export class DriftVFX {
         p.vz = (Math.random() - 0.5) * 0.85;
         p.size = 0.26 + intensity * 0.34;
         p.opacity = intensity;
+        this.smokeDirty = true;
       }
     }
 
-    // Advance active smoke puffs
-    for (let i = 0; i < this.maxSmoke; i++) {
-      const p = this.smokePool[i];
-      if (!p.alive) {
-        this.dummy.position.set(0, -999, 0);
-        this.dummy.scale.setScalar(0.001);
-        this.dummy.updateMatrix();
-        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
-      }
-      p.age += dt;
-      if (p.age >= p.maxAge) {
-        p.alive = false;
-        this.dummy.position.set(0, -999, 0);
-        this.dummy.scale.setScalar(0.001);
-        this.dummy.updateMatrix();
-        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
-        continue;
-      }
-      const life = p.age / p.maxAge;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.z += p.vz * dt;
-      p.vy *= 0.96;
+    // Advance active smoke puffs ONLY when smoke exists (skips GPU buffer upload when idle!)
+    if (this.activeSmokeCount > 0 || this.smokeDirty) {
+      let aliveNow = 0;
+      for (let i = 0; i < this.maxSmoke; i++) {
+        const p = this.smokePool[i];
+        if (!p.alive) continue;
+        p.age += dt;
+        if (p.age >= p.maxAge) {
+          p.alive = false;
+          this.dummy.position.set(0, -999, 0);
+          this.dummy.scale.setScalar(0.001);
+          this.dummy.updateMatrix();
+          this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+          continue;
+        }
+        aliveNow++;
+        const life = p.age / p.maxAge;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vy *= 0.96;
 
-      // Expand early, shrink cleanly at end
-      const scale = p.size * (0.55 + life * 1.75) * (1.0 - Math.max(0, (life - 0.65) / 0.35) * 0.85);
-      this.dummy.position.set(p.x, p.y, p.z);
-      this.dummy.rotation.set(life * 1.5, life * 2.1, 0);
-      this.dummy.scale.setScalar(Math.max(0.01, scale));
-      this.dummy.updateMatrix();
-      this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+        // Expand early, shrink cleanly at end
+        const scale = p.size * (0.55 + life * 1.75) * (1.0 - Math.max(0, (life - 0.65) / 0.35) * 0.85);
+        this.dummy.position.set(p.x, p.y, p.z);
+        this.dummy.rotation.set(life * 1.5, life * 2.1, 0);
+        this.dummy.scale.setScalar(Math.max(0.01, scale));
+        this.dummy.updateMatrix();
+        this.smokeMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.activeSmokeCount = aliveNow;
+      this.smokeMesh.instanceMatrix.needsUpdate = true;
+      this.smokeDirty = aliveNow > 0;
     }
-    this.smokeMesh.instanceMatrix.needsUpdate = true;
 
     // 2. Exhaust backfire flame
     if (backfirePulse > 0.15 && exhaustWorldPos) {

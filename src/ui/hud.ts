@@ -43,10 +43,16 @@ export class TougeHUD {
   private stageCardEl: HTMLElement;
   private finishKickerEl: HTMLElement | null;
   private finishSummaryEl: HTMLElement;
+  private fpsEl: HTMLElement | null;
 
   public telemetryVisible = true;
   private trackData: TrackData;
   private mapBounds = { minX: 0, maxX: 1, minZ: 0, maxZ: 1 };
+  private mapTransform = { scale: 1, ox: 0, oy: 0 };
+  private staticMapCanvas: HTMLCanvasElement;
+  private frameCounter = 0;
+  private finishShown = false;
+  private lastFpsShown = -1;
 
   constructor(trackData: TrackData) {
     this.trackData = trackData;
@@ -60,6 +66,10 @@ export class TougeHUD {
     this.mapCtx = this.mapCanvas.getContext('2d')!;
     this.teleCanvas = document.getElementById('telemetry-canvas') as HTMLCanvasElement;
     this.teleCtx = this.teleCanvas.getContext('2d')!;
+    this.staticMapCanvas = document.createElement('canvas');
+    this.staticMapCanvas.width = this.mapCanvas.width;
+    this.staticMapCanvas.height = this.mapCanvas.height;
+    this.renderStaticMinimap();
 
     this.speedEl = document.getElementById('hud-speed')!;
     this.gearEl = document.getElementById('hud-gear')!;
@@ -91,11 +101,14 @@ export class TougeHUD {
     this.radarHintEl = document.getElementById('hud-radar-hint')!;
     this.stageCardEl = document.querySelector('.stage-card') as HTMLElement;
     this.finishKickerEl = document.getElementById('finish-kicker');
+    this.fpsEl = document.getElementById('hud-fps');
   }
 
   public setTrack(trackData: TrackData, mapCfg: TougeMapConfig) {
     this.trackData = trackData;
     this.computeMapBounds();
+    this.renderStaticMinimap();
+    this.finishShown = false;
     this.stageTitleEl.innerHTML = `${mapCfg.nameZh} <span class="sub">${mapCfg.nameEn}</span>`;
     this.radarTitleEl.textContent = mapCfg.radarTitle;
     this.radarHintEl.textContent = mapCfg.radarHint;
@@ -119,6 +132,68 @@ export class TougeHUD {
     this.mapBounds = { minX, maxX, minZ, maxZ };
   }
 
+  private renderStaticMinimap() {
+    const w = this.mapCanvas.width;
+    const h = this.mapCanvas.height;
+    this.staticMapCanvas.width = w;
+    this.staticMapCanvas.height = h;
+    const ctx = this.staticMapCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+
+    const pad = 16;
+    const spanX = Math.max(1, this.mapBounds.maxX - this.mapBounds.minX);
+    const spanZ = Math.max(1, this.mapBounds.maxZ - this.mapBounds.minZ);
+    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
+    const ox = (w - spanX * scale) * 0.5;
+    const oy = (h - spanZ * scale) * 0.5;
+    this.mapTransform = { scale, ox, oy };
+
+    const toMapX = (x: number) => ox + (x - this.mapBounds.minX) * scale;
+    const toMapY = (z: number) => oy + (z - this.mapBounds.minZ) * scale;
+
+    // Pre-render track spline ONCE per map load instead of 3,671 segments every frame!
+    ctx.beginPath();
+    const pts = this.trackData.points;
+    const step = pts.length > 1000 ? 2 : 1;
+    for (let i = 0; i < pts.length; i += step) {
+      const p = pts[i];
+      const mx = toMapX(p.x);
+      const my = toMapY(p.z);
+      if (i === 0) ctx.moveTo(mx, my);
+      else ctx.lineTo(mx, my);
+    }
+    if (pts.length > 0) {
+      const last = pts[pts.length - 1];
+      ctx.lineTo(toMapX(last.x), toMapY(last.z));
+    }
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.58)';
+    ctx.stroke();
+
+    // Pre-render hairpin highlights
+    ctx.beginPath();
+    let penDown = false;
+    for (let i = 0; i < pts.length; i += step) {
+      const p = pts[i];
+      if (p.isHairpin) {
+        const mx = toMapX(p.x);
+        const my = toMapY(p.z);
+        if (!penDown) {
+          ctx.moveTo(mx, my);
+          penDown = true;
+        } else {
+          ctx.lineTo(mx, my);
+        }
+      } else {
+        penDown = false;
+      }
+    }
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#f59e0b';
+    ctx.stroke();
+  }
+
   public toggleTelemetry() {
     this.telemetryVisible = !this.telemetryVisible;
     this.telemetryPanelEl.classList.toggle('hidden', !this.telemetryVisible);
@@ -130,8 +205,17 @@ export class TougeHUD {
     carZ: number,
     carYaw: number,
     headlightsOn: boolean,
-    actors?: ActorsHudSnapshot
+    actors?: ActorsHudSnapshot,
+    fps?: number,
+    isNight = false
   ) {
+    this.frameCounter++;
+
+    if (this.fpsEl && fps !== undefined && fps !== this.lastFpsShown) {
+      this.lastFpsShown = fps;
+      this.fpsEl.textContent = String(fps);
+      this.fpsEl.style.color = fps >= 50 ? '#4ade80' : fps >= 35 ? '#fbbf24' : '#f87171';
+    }
     // Speed, Gear & AE86 105 km/h Chime
     this.speedEl.textContent = String(Math.round(tel.speedKmh)).padStart(3, '0');
     this.gearEl.textContent = tel.gear === -1 ? 'R' : tel.gear === 0 ? 'N' : String(tel.gear);
@@ -154,9 +238,9 @@ export class TougeHUD {
       this.driftComboEl.textContent = `+${tel.currentCombo.toLocaleString()} ×${tel.comboMultiplier.toFixed(1)}`;
     }
 
-    // Gutter Hook, Blind Attack, Near-Miss & Impact Badges
+    // Gutter Hook, Blind Attack (nighttime only), Near-Miss & Impact Badges
     this.gutterBadgeEl.classList.toggle('visible', tel.isGutterHooked);
-    this.blindBadgeEl.classList.toggle('visible', !headlightsOn);
+    this.blindBadgeEl.classList.toggle('visible', isNight && !headlightsOn);
     if (this.nearMissBadgeEl) {
       this.nearMissBadgeEl.classList.toggle('visible', Boolean(actors?.nearMissFlash));
       if (actors?.nearMissFlash) {
@@ -194,41 +278,46 @@ export class TougeHUD {
     // Water cup percentage
     this.waterPctEl.textContent = `${Math.round(tel.waterCup.waterLevel)}%`;
 
-    // Finish Modal
+    // Finish Modal (render summary once upon crossing finish line!)
     if (tel.runFinished) {
-      this.finishModalEl.classList.remove('hidden');
-      if (this.finishTitleEl) {
-        if (actors?.hasRival) {
-          this.finishTitleEl.textContent =
-            actors.battleOutcome === 'win'
-              ? `YOU WIN! 擊敗 ${actors.rivalName}!`
-              : `RIVAL WINS • 敗給 ${actors.rivalName}`;
-        } else {
-          this.finishTitleEl.textContent = 'DOWNHILL COMPLETE!';
+      if (!this.finishShown) {
+        this.finishShown = true;
+        this.finishModalEl.classList.remove('hidden');
+        if (this.finishTitleEl) {
+          if (actors?.hasRival) {
+            this.finishTitleEl.textContent =
+              actors.battleOutcome === 'win'
+                ? `YOU WIN! 擊敗 ${actors.rivalName}!`
+                : `RIVAL WINS • 敗給 ${actors.rivalName}`;
+          } else {
+            this.finishTitleEl.textContent = 'DOWNHILL COMPLETE!';
+          }
         }
+        const extraTraffic = actors?.hasTraffic
+          ? `<div><span>NEAR MISS</span><strong>${actors.nearMissCount} 次</strong></div>`
+          : '';
+        const extraBattle = actors?.hasRival
+          ? `<div><span>VS ${actors.rivalName}</span><strong>${actors.battleOutcome === 'win' ? 'WIN 🏆' : 'LOSE'}</strong></div>`
+          : '';
+        this.finishSummaryEl.innerHTML = `
+          <div><span>TIME</span><strong>${this.formatTime(tel.lapTime)}</strong></div>
+          <div><span>DRIFT SCORE</span><strong>${tel.driftScore.toLocaleString()}</strong></div>
+          <div><span>MAX ANGLE</span><strong>${tel.maxDriftAngle.toFixed(1)}°</strong></div>
+          <div><span>TOFU WATER</span><strong>${Math.round(tel.waterCup.waterLevel)}%</strong></div>
+          ${extraBattle}${extraTraffic}
+        `;
       }
-      const extraTraffic = actors?.hasTraffic
-        ? `<div><span>NEAR MISS</span><strong>${actors.nearMissCount} 次</strong></div>`
-        : '';
-      const extraBattle = actors?.hasRival
-        ? `<div><span>VS ${actors.rivalName}</span><strong>${actors.battleOutcome === 'win' ? 'WIN 🏆' : 'LOSE'}</strong></div>`
-        : '';
-      this.finishSummaryEl.innerHTML = `
-        <div><span>TIME</span><strong>${this.formatTime(tel.lapTime)}</strong></div>
-        <div><span>DRIFT SCORE</span><strong>${tel.driftScore.toLocaleString()}</strong></div>
-        <div><span>MAX ANGLE</span><strong>${tel.maxDriftAngle.toFixed(1)}°</strong></div>
-        <div><span>TOFU WATER</span><strong>${Math.round(tel.waterCup.waterLevel)}%</strong></div>
-        ${extraBattle}${extraTraffic}
-      `;
-    } else {
+    } else if (this.finishShown) {
+      this.finishShown = false;
       this.finishModalEl.classList.add('hidden');
     }
 
-    // Render Canvases
+    // Render Canvases (stagger secondary 2D canvases to 30Hz to cut CPU/GPU canvas overhead in half!)
     this.drawTachometer(tel);
-    this.drawWaterCup(tel);
-    this.drawMinimap(carX, carZ, carYaw, actors);
-    if (this.telemetryVisible) {
+    if ((this.frameCounter & 1) === 0) {
+      this.drawWaterCup(tel);
+      this.drawMinimap(carX, carZ, carYaw, actors);
+    } else if (this.telemetryVisible) {
       this.drawTelemetry(tel);
     }
   }
@@ -397,48 +486,16 @@ export class TougeHUD {
     const h = this.mapCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const pad = 16;
-    const spanX = Math.max(1, this.mapBounds.maxX - this.mapBounds.minX);
-    const spanZ = Math.max(1, this.mapBounds.maxZ - this.mapBounds.minZ);
-    const scale = Math.min((w - pad * 2) / spanX, (h - pad * 2) / spanZ);
-    const ox = (w - spanX * scale) * 0.5;
-    const oy = (h - spanZ * scale) * 0.5;
+    // Blit pre-rendered track spline & hairpins in O(1)!
+    ctx.drawImage(this.staticMapCanvas, 0, 0);
 
+    const { scale, ox, oy } = this.mapTransform;
+    const minX = this.mapBounds.minX;
+    const minZ = this.mapBounds.minZ;
     const toMap = (x: number, z: number): [number, number] => [
-      ox + (x - this.mapBounds.minX) * scale,
-      oy + (z - this.mapBounds.minZ) * scale,
+      ox + (x - minX) * scale,
+      oy + (z - minZ) * scale,
     ];
-
-    // Draw full Akina spline
-    ctx.beginPath();
-    this.trackData.points.forEach((p, idx) => {
-      const [mx, my] = toMap(p.x, p.z);
-      if (idx === 0) ctx.moveTo(mx, my);
-      else ctx.lineTo(mx, my);
-    });
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-    ctx.stroke();
-
-    // Highlight the 5 Hairpins in amber!
-    ctx.beginPath();
-    let penDown = false;
-    for (const p of this.trackData.points) {
-      if (p.isHairpin) {
-        const [mx, my] = toMap(p.x, p.z);
-        if (!penDown) {
-          ctx.moveTo(mx, my);
-          penDown = true;
-        } else {
-          ctx.lineTo(mx, my);
-        }
-      } else {
-        penDown = false;
-      }
-    }
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = '#f59e0b';
-    ctx.stroke();
 
     // Draw NPC Traffic dots (cyan = downhill slow car, orange = oncoming uphill!)
     if (actors?.npcMarkers && actors.npcMarkers.length > 0) {

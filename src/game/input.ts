@@ -2,6 +2,7 @@ import { ControlInput } from '../physics/types';
 
 export interface InputActions {
   toggleHeadlights: boolean;
+  toggleDayNight: boolean;
   cycleCamera: boolean;
   toggleTelemetry: boolean;
   toggleTuning: boolean;
@@ -38,6 +39,7 @@ export class InputManager {
       }
       if (!this.keys.has(code)) {
         if (code === 'KeyH') this.queuedActions.toggleHeadlights = true;
+        if (code === 'KeyL') this.queuedActions.toggleDayNight = true;
         if (code === 'KeyC') this.queuedActions.cycleCamera = true;
         if (code === 'KeyT') this.queuedActions.toggleTelemetry = true;
         if (code === 'KeyP') this.queuedActions.toggleTuning = true;
@@ -69,6 +71,7 @@ export class InputManager {
   private emptyActions(): InputActions {
     return {
       toggleHeadlights: false,
+      toggleDayNight: false,
       cycleCamera: false,
       toggleTelemetry: false,
       toggleTuning: false,
