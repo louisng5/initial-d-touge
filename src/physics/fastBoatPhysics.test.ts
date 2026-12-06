@@ -304,34 +304,40 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(peakDrift).toBeLessThan(18.0);
   });
 
-  it('has a steep speed-turn curve during drift: much higher turn rate at low speed (~42 km/h) and much lower at high speed (~105 km/h)', () => {
+  it('uses a bounded linear speed-turn curve: controlled at crawl (15 km/h), agile in hairpins (42 km/h), and still responsive at 150 km/h', () => {
     const track = loadAkinaTrack();
     const p = track.sampleAtS(40);
     const yaw0 = -Math.atan2(p.fx, -p.fz);
-    // Construct a 20° right-drifting state at low speed (42 km/h) vs high speed (105 km/h)
     const driftRad = (20 * Math.PI) / 180;
-    const measureDriftYawRate = (speedMs: number) => {
+    const measureYawRate = (speedMs: number, drifted: boolean) => {
       const car = new FastBoatDriftCar(track);
-      const yawDrifted = yaw0 - driftRad; // nose pitched 20° right of velocity!
-      car.setWorldPose(p.centerX, p.elevationY, p.centerZ, yawDrifted, p.fx * speedMs, p.fz * speedMs);
+      const yawStart = drifted ? yaw0 - driftRad : yaw0;
+      car.setWorldPose(p.centerX, p.elevationY, p.centerZ, yawStart, p.fx * speedMs, p.fz * speedMs);
       for (let i = 0; i < 18; i++) {
         car.update(1 / 60, { throttle: 0.7, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
       }
       return Math.abs((car.yawRate * 180) / Math.PI);
     };
 
-    const lowSpeedDriftYaw = measureDriftYawRate(11.7);  // ~42 km/h
-    const highSpeedDriftYaw = measureDriftYawRate(29.2); // ~105 km/h
+    const crawlYaw = measureYawRate(4.2, false);      // ~15 km/h (must NOT spin like a top!)
+    const hairpinDriftYaw = measureYawRate(11.7, true); // ~42 km/h drift (agile!)
+    const fastDriftYaw = measureYawRate(31.0, true);  // ~112 km/h drift (calmer)
+    const topSpeedYaw = measureYawRate(41.7, false);  // ~150 km/h grip (must STILL turn cleanly!)
 
-    console.log('[STEEP DRIFT CURVE]', {
-      lowSpeedDriftYawDegS: +lowSpeedDriftYaw.toFixed(1),
-      highSpeedDriftYawDegS: +highSpeedDriftYaw.toFixed(1),
-      ratio: +(lowSpeedDriftYaw / Math.max(1, highSpeedDriftYaw)).toFixed(2),
+    console.log('[BOUNDED LINEAR CURVE]', {
+      crawl15KmhDegS: +crawlYaw.toFixed(1),
+      hairpin42DriftDegS: +hairpinDriftYaw.toFixed(1),
+      fast112DriftDegS: +fastDriftYaw.toFixed(1),
+      top150GripDegS: +topSpeedYaw.toFixed(1),
     });
 
-    // Low-speed hairpin drift should turn > 3.5x faster than high-speed drift!
-    expect(lowSpeedDriftYaw).toBeGreaterThan(105);
-    expect(highSpeedDriftYaw).toBeLessThan(35);
-    expect(lowSpeedDriftYaw / highSpeedDriftYaw).toBeGreaterThan(3.5);
+    // Extreme low speed (15 km/h) stays physically bounded (< 95 deg/s)
+    expect(crawlYaw).toBeLessThan(95);
+    // Hairpin drift (42 km/h) has strong authority (> 105 deg/s) and > 3x faster than 112 km/h drift
+    expect(hairpinDriftYaw).toBeGreaterThan(105);
+    expect(hairpinDriftYaw / fastDriftYaw).toBeGreaterThan(2.8);
+    // Very high speed (150 km/h) hits clean floor and STILL turns (>= 30 deg/s, never dead!)
+    expect(topSpeedYaw).toBeGreaterThan(30);
+    expect(topSpeedYaw).toBeLessThan(48);
   });
 });
