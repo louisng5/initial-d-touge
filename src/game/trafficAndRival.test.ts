@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
+import { TOUGE_MAPS } from '../physics/maps';
+import { TougeTrack } from '../physics/track';
+import { TrackData } from '../physics/types';
+import { GAME_MODES, MAP_RIVALS } from './modes';
+import { TougeActorsManager } from './trafficAndRival';
+
+function loadAkinaTrack(): TougeTrack {
+  const jsonPath = path.resolve(__dirname, '../../public/data/track_akina.json');
+  const raw = JSON.parse(fs.readFileSync(jsonPath, 'utf-8')) as TrackData;
+  return new TougeTrack(raw);
+}
+
+describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => {
+  it('defines 4 distinct game modes and unique Initial D rivals for all 7 touge maps', () => {
+    expect(GAME_MODES.length).toBe(4);
+    for (const m of TOUGE_MAPS) {
+      const r = MAP_RIVALS[m.id];
+      expect(r).toBeDefined();
+      expect(r.driverZh.length).toBeGreaterThan(0);
+      expect(r.carName.length).toBeGreaterThan(0);
+    }
+
+    const track = loadAkinaTrack();
+    const actors = new TougeActorsManager(track, 'akina', 'time-attack');
+    expect(actors.rival).toBeNull();
+    expect(actors.npcs.length).toBe(0);
+
+    actors.configure(track, 'akina', 'duel-1v1');
+    expect(actors.rival?.profile.driverZh).toBe('高橋啟介');
+    expect(actors.npcs.length).toBe(0);
+
+    actors.configure(track, 'akina', 'traffic-run');
+    expect(actors.rival).toBeNull();
+    expect(actors.npcs.length).toBeGreaterThanOrEqual(12);
+
+    actors.configure(track, 'usui', 'street-battle');
+    expect(actors.rival?.profile.driverZh).toBe('真子 & 沙雪');
+    expect(actors.npcs.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it('drives 1v1 Rival realistically: accelerates down start straight and brakes cleanly into Hairpin 1', () => {
+    const track = loadAkinaTrack();
+    const player = new FastBoatDriftCar(track);
+    const actors = new TougeActorsManager(track, 'akina', 'duel-1v1');
+
+    // Run 6 seconds from start -> rival must pull forward smoothly
+    for (let i = 0; i < 360; i++) {
+      player.update(1 / 60, { throttle: 0.9, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      actors.update(1 / 60, player, true);
+    }
+    expect(actors.rival!.s).toBeGreaterThan(track.data.startS + 80);
+    expect(actors.rival!.speed * 3.6).toBeGreaterThan(75);
+
+    // Jump to Hairpin 1 approach -> rival must brake down for tight hairpin (< 75 km/h)
+    const hp1 = track.points.find((p) => p.section === 'Hairpin 1 (Left)')!;
+    player.resetAtS(hp1.s - 50);
+    actors.reset(hp1.s - 50);
+    actors.rival!.speed = 28.0; // ~100 km/h entering approach
+    let sawBraking = false;
+    let minApexKmh = 999;
+    for (let i = 0; i < 240; i++) {
+      actors.update(1 / 60, player, true);
+      if (actors.rival!.braking) sawBraking = true;
+      if (actors.rival!.s >= hp1.s && actors.rival!.s <= hp1.s + 65) {
+        minApexKmh = Math.min(minApexKmh, actors.rival!.speed * 3.6);
+      }
+    }
+    expect(sawBraking).toBe(true);
+    expect(minApexKmh).toBeLessThan(72);
+  });
+
+  it('runs bidirectional Japanese left-hand NPC traffic and awards Near-Miss +500 without hitting', () => {
+    const track = loadAkinaTrack();
+    const player = new FastBoatDriftCar(track);
+    const actors = new TougeActorsManager(track, 'akina', 'traffic-run');
+
+    const downhill = actors.npcs.filter((n) => n.direction === 1);
+    const oncoming = actors.npcs.filter((n) => n.direction === -1);
+    expect(downhill.length).toBeGreaterThan(4);
+    expect(oncoming.length).toBeGreaterThan(4);
+    // Japanese left-hand traffic: downhill in left lane (-lat), oncoming in right lane (+lat)
+    expect(downhill[0].lat).toBeLessThan(0);
+    expect(oncoming[0].lat).toBeGreaterThan(0);
+
+    // Position player right beside an oncoming NPC (2.3m lateral clearance, zero overlap!) at 75 km/h -> Near Miss!
+    const targetNpc = oncoming[0];
+    const pNpc = track.sampleAtS(targetNpc.s);
+    const yaw = -Math.atan2(pNpc.fx, -pNpc.fz);
+    const passLat = targetNpc.lat - 2.35; // clean side pass!
+    player.setWorldPose(
+      pNpc.centerX + pNpc.rx * passLat,
+      pNpc.elevationY,
+      pNpc.centerZ + pNpc.rz * passLat,
+      yaw,
+      pNpc.fx * 21.0,
+      pNpc.fz * 21.0
+    );
+    const scoreBefore = player.driftScore;
+    actors.update(1 / 60, player, true);
+
+    expect(actors.nearMissCount).toBe(1);
+    expect(actors.collisionCount).toBe(0);
+    expect(player.driftScore).toBe(scoreBefore + 500);
+  });
+
+  it('resolves car-to-car collision cleanly while keeping player strictly inside track guardrails', () => {
+    const track = loadAkinaTrack();
+    const player = new FastBoatDriftCar(track);
+    const actors = new TougeActorsManager(track, 'akina', 'street-battle');
+
+    // Place player overlapping head-on/offset with first NPC at 80 km/h
+    const npc = actors.npcs[0];
+    const pNpc = track.sampleAtS(npc.s);
+    const yaw = -Math.atan2(pNpc.fx, -pNpc.fz);
+    player.setWorldPose(
+      npc.x + pNpc.rx * 0.4,
+      pNpc.elevationY,
+      npc.z + pNpc.rz * 0.4,
+      yaw,
+      pNpc.fx * 22.0,
+      pNpc.fz * 22.0
+    );
+    const waterBefore = player.waterCup.waterLevel;
+    actors.update(1 / 60, player, true);
+
+    expect(actors.collisionCount).toBe(1);
+    expect(player.waterCup.waterLevel).toBeLessThan(waterBefore);
+    expect(Math.abs(player.trackProj.lateralOffset)).toBeLessThan(track.data.guardrailOffset);
+  });
+});

@@ -1,8 +1,11 @@
 import './style.css';
 import { TougeSoundEngine } from './audio/soundEngine';
+import { TougeActorsRenderer } from './game/actorsRenderer';
 import { FlightRecorder } from './game/flightRecorder';
 import { InputManager } from './game/input';
+import { GAME_MODES, GameModeId, getModeConfig, MAP_RIVALS } from './game/modes';
 import { TougeSceneManager } from './game/sceneManager';
+import { TougeActorsManager } from './game/trafficAndRival';
 import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
 import { getMapConfig, TOUGE_MAPS, TougeMapId } from './physics/maps';
@@ -23,17 +26,43 @@ async function bootstrap() {
   const btnEurobeat = document.getElementById('btn-eurobeat') as HTMLButtonElement;
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
   const hudMapSwitcher = document.getElementById('hud-map-switcher')!;
+  const hudModeSwitcher = document.getElementById('hud-mode-switcher')!;
+  const startModeGrid = document.getElementById('start-mode-grid')!;
   const startMapGrid = document.getElementById('start-map-grid')!;
+
+  // Render all 4 Game Modes dynamically from GAME_MODES
+  const hudModeButtons: HTMLButtonElement[] = [];
+  const startModeButtons: HTMLButtonElement[] = [];
+  for (const gm of GAME_MODES) {
+    const mChip = document.createElement('button');
+    mChip.className = 'mode-chip' + (gm.id === 'duel-1v1' ? ' active' : '');
+    mChip.dataset.mode = gm.id;
+    mChip.textContent = gm.shortLabel;
+    mChip.title = `${gm.nameZh} — ${gm.description}`;
+    hudModeSwitcher.appendChild(mChip);
+    hudModeButtons.push(mChip);
+
+    const mCard = document.createElement('button');
+    mCard.className = 'mode-option' + (gm.id === 'duel-1v1' ? ' active' : '');
+    mCard.dataset.mode = gm.id;
+    mCard.innerHTML = `
+      <strong>${gm.nameZh}</strong>
+      <span>${gm.description}</span>
+    `;
+    startModeGrid.appendChild(mCard);
+    startModeButtons.push(mCard);
+  }
 
   // Render all 7 Touge stages dynamically from TOUGE_MAPS (single source of truth!)
   const hudMapButtons: HTMLButtonElement[] = [];
   const startMapButtons: HTMLButtonElement[] = [];
   for (const m of TOUGE_MAPS) {
+    const rival = MAP_RIVALS[m.id];
     const chip = document.createElement('button');
     chip.className = 'map-chip' + (m.id === 'akina' ? ' active' : '');
     chip.dataset.map = m.id;
     chip.textContent = m.shortLabel;
-    chip.title = `${m.nameZh} (${m.lengthLabel}) — ${m.summary}`;
+    chip.title = `${m.nameZh} (${m.lengthLabel}) • VS ${rival.driverZh} ${rival.carName}`;
     hudMapSwitcher.appendChild(chip);
     hudMapButtons.push(chip);
 
@@ -45,7 +74,7 @@ async function bootstrap() {
         <strong>${m.nameZh}</strong>
         <span class="stage-len">${m.lengthLabel}</span>
       </div>
-      <span>${m.badge} • ${m.summary}</span>
+      <span>${m.badge} • VS ${rival.driverZh} (${rival.carName})</span>
     `;
     startMapGrid.appendChild(card);
     startMapButtons.push(card);
@@ -64,6 +93,7 @@ async function bootstrap() {
   }
 
   let currentMapId: TougeMapId = 'akina';
+  let currentModeId: GameModeId = 'duel-1v1';
   let currentEngine: EngineSpecId = 'stock-4age';
   let currentAssist: AssistMode = 'sat-assist';
   let currentTrans: TransmissionMode = 'auto';
@@ -74,9 +104,11 @@ async function bootstrap() {
   let trackData = await loadTrackData(currentMapId);
   let track = new TougeTrack(trackData);
 
-  // 2. Initialize Fast-Boat Momentum Drift Physics Engine, Three.js Scene, Drift VFX, Audio & HUD
+  // 2. Initialize Fast-Boat Momentum Drift Physics Engine, 1v1 Rival & NPC Traffic, Three.js Scene, VFX, Audio & HUD
   let car = new FastBoatDriftCar(track);
+  const actors = new TougeActorsManager(track, currentMapId, currentModeId);
   const sceneMgr = new TougeSceneManager(viewport);
+  const actorsRenderer = new TougeActorsRenderer(sceneMgr.scene);
   const vfx = new DriftVFX(sceneMgr.scene);
   const sound = new TougeSoundEngine();
   const hud = new TougeHUD(trackData);
@@ -84,6 +116,8 @@ async function bootstrap() {
 
   // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
   await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
+  actorsRenderer.syncConfiguration(actors);
+  actorsRenderer.update(actors, car.x, car.z, 0);
   hud.setTrack(trackData, initialCfg);
   btnHairpins.textContent = initialCfg.jumpLabel;
   sceneMgr.snapCamera(car);
@@ -101,9 +135,30 @@ async function bootstrap() {
     for (const b of startMapButtons) {
       b.classList.toggle('active', b.dataset.map === mapId);
     }
+    for (const b of hudModeButtons) {
+      b.classList.toggle('active', b.dataset.mode === currentModeId);
+    }
+    for (const b of startModeButtons) {
+      b.classList.toggle('active', b.dataset.mode === currentModeId);
+    }
     const cfg = getMapConfig(mapId);
+    const modeCfg = getModeConfig(currentModeId);
     btnHairpins.textContent = cfg.jumpLabel;
-    btnStart.textContent = `START ${cfg.shortLabel} • 開始下坡`;
+    btnStart.textContent = `START ${cfg.shortLabel} • ${modeCfg.nameZh}`;
+  }
+
+  function selectMode(modeId: GameModeId, restartRun: boolean) {
+    currentModeId = modeId;
+    if (restartRun) {
+      car.resetToStart();
+      vfx.clearSkidMarks();
+      sceneMgr.snapCamera(car);
+      recorder.reset();
+    }
+    actors.configure(track, currentMapId, currentModeId, car.trackProj.s);
+    actorsRenderer.syncConfiguration(actors);
+    actorsRenderer.update(actors, car.x, car.z, 0);
+    syncMapSelectorUI(currentMapId);
   }
 
   async function selectMap(mapId: TougeMapId, keepStarted: boolean) {
@@ -129,6 +184,9 @@ async function bootstrap() {
       car = nextCar;
 
       vfx.clearSkidMarks();
+      actors.configure(nextTrack, mapId, currentModeId, nextTrack.data.startS);
+      actorsRenderer.syncConfiguration(actors);
+      actorsRenderer.update(actors, car.x, car.z, 0);
       hud.setTrack(trackData, cfg);
       sceneMgr.snapCamera(car);
       recorder.reset();
@@ -156,6 +214,18 @@ async function bootstrap() {
       if (id) void selectMap(id, false);
     });
   }
+  for (const btn of hudModeButtons) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.mode as GameModeId;
+      if (id) selectMode(id, true);
+    });
+  }
+  for (const btn of startModeButtons) {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.mode as GameModeId;
+      if (id) selectMode(id, false);
+    });
+  }
 
   // Enable Start button once Blender models are loaded!
   btnStart.disabled = false;
@@ -170,6 +240,7 @@ async function bootstrap() {
 
   btnRetry.addEventListener('click', () => {
     car.resetToStart();
+    actors.reset(trackData.startS);
     vfx.clearSkidMarks();
     sceneMgr.snapCamera(car);
     recorder.reset();
@@ -203,6 +274,7 @@ async function bootstrap() {
     const firstHairpin = trackData.points.find((p) => p.isHairpin);
     const targetS = firstHairpin ? Math.max(trackData.startS, firstHairpin.s - 65) : 360;
     car.resetAtS(targetS);
+    actors.reset(targetS);
     vfx.clearSkidMarks();
     sceneMgr.snapCamera(car);
     recorder.reset();
@@ -239,6 +311,7 @@ async function bootstrap() {
     if (actions.toggleTelemetry) hud.toggleTelemetry();
     if (actions.resetStart) {
       car.resetToStart();
+      actors.reset(trackData.startS);
       vfx.clearSkidMarks();
       sceneMgr.snapCamera(car);
       recorder.reset();
@@ -261,10 +334,13 @@ async function bootstrap() {
 
     if (started && !switchingMap) {
       car.update(dt, controls);
+      actors.update(dt, car, true);
       recorder.record(dt, controls, car);
     }
     const tel = car.getTelemetry();
+    const actorsSnap = actors.getHudSnapshot(car);
 
+    actorsRenderer.update(actors, car.x, car.z, now * 0.001);
     sceneMgr.update(dt, car, controls.brake);
     vfx.update(dt, car.wheels, car.yaw, car.backfirePulse, sceneMgr.getExhaustWorldPosition());
 
@@ -272,7 +348,7 @@ async function bootstrap() {
       sound.update(dt, tel, controls.throttle);
     }
 
-    hud.update(tel, car.x, car.z, car.yaw, sceneMgr.headlightsOn);
+    hud.update(tel, car.x, car.z, car.yaw, sceneMgr.headlightsOn, actorsSnap);
   }
 
   requestAnimationFrame(tick);

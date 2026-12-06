@@ -117,6 +117,39 @@ body,
   color: #ffffff;
 }
 
+.mode-switcher {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 315px;
+  pointer-events: auto;
+}
+
+.mode-chip {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2.5px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.mode-chip:hover {
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
+.mode-chip.active {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: var(--accent-amber);
+  color: #fef08a;
+}
+
 .timing-card {
   display: flex;
   gap: 18px;
@@ -221,6 +254,101 @@ body,
   background: rgba(88, 28, 135, 0.82);
   border: 1px solid #c084fc;
   color: #f3e8ff;
+}
+
+.action-badge.emerald {
+  background: rgba(6, 95, 70, 0.88);
+  border: 1px solid #34d399;
+  color: #ecfdf5;
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.5);
+}
+
+.action-badge.red {
+  background: rgba(153, 27, 27, 0.88);
+  border: 1px solid #f87171;
+  color: #fef2f2;
+  box-shadow: 0 0 18px rgba(248, 113, 113, 0.55);
+}
+
+.battle-banner {
+  background: rgba(8, 13, 24, 0.84);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  backdrop-filter: blur(8px);
+  border-radius: 10px;
+  padding: 7px 14px 9px;
+  min-width: 300px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.battle-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.vs-tag {
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 900;
+  font-style: italic;
+  padding: 1px 6px;
+  border-radius: 4px;
+  letter-spacing: 0.08em;
+}
+
+.battle-gap {
+  font-family: ui-monospace, monospace;
+  font-weight: 900;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.battle-gap.ahead {
+  color: #4ade80;
+}
+
+.battle-gap.behind {
+  color: #fb923c;
+}
+
+.battle-bar {
+  position: relative;
+  height: 10px;
+  display: flex;
+  align-items: center;
+}
+
+.battle-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+
+.battle-dot {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid #0f172a;
+}
+
+.battle-dot.rival {
+  background: #facc15;
+  box-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+}
+
+.battle-dot.player {
+  background: #ffffff;
+  border-color: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+  z-index: 2;
 }
 
 .drift-banner {
@@ -504,6 +632,54 @@ body,
 
 .start-tips b {
   color: var(--accent-amber);
+}
+
+.mode-select-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.mode-option {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  padding: 9px 10px;
+  color: #cbd5e1;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.mode-option strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.mode-option span {
+  font-size: 10px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.mode-option:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mode-option.active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: var(--accent-amber);
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.24);
+}
+
+.mode-option.active strong {
+  color: #fde68a;
 }
 
 .stage-select-grid {

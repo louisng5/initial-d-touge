@@ -18,6 +18,7 @@
           <span id="hud-progress">0%</span>
         </div>
         <div class="map-switcher" id="hud-map-switcher"></div>
+        <div class="mode-switcher" id="hud-mode-switcher"></div>
       </div>
 
       <div class="timing-card">
@@ -47,6 +48,20 @@
 
     <!-- Center Drift & Initial D Action Banners -->
     <div id="center-banners">
+      <div id="battle-banner" class="battle-banner hidden">
+        <div class="battle-top">
+          <span class="vs-tag">VS</span>
+          <strong id="battle-rival-name">高橋啟介 • Mazda RX-7 FD3S</strong>
+          <span id="battle-gap" class="battle-gap ahead">+0m</span>
+        </div>
+        <div class="battle-bar">
+          <div class="battle-track"></div>
+          <div id="battle-dot-rival" class="battle-dot rival" title="Rival"></div>
+          <div id="battle-dot-player" class="battle-dot player" title="AE86"></div>
+        </div>
+      </div>
+      <div id="nearmiss-badge" class="action-badge emerald">NEAR MISS • 擦身而過 +500!</div>
+      <div id="collision-badge" class="action-badge red">IMPACT • 車身碰撞!</div>
       <div id="gutter-badge" class="action-badge cyan">GUTTER HOOK • 水溝蓋跑法!</div>
       <div id="blind-badge" class="action-badge purple">BLIND ATTACK • 關燈模式</div>
       <div id="drift-banner" class="drift-banner">
@@ -138,6 +153,7 @@
           <div><b>水溝蓋跑法：</b>在五連髮夾彎將內側輪胎精準壓入凹陷排水溝，感受溝壁提供的真實向心支撐力！</div>
         </div>
 
+        <div class="mode-select-grid" id="start-mode-grid"></div>
         <div class="stage-select-grid" id="start-map-grid"></div>
 
         <button id="btn-start" class="start-btn" disabled>正在載入 Blender 3D 模型...</button>
@@ -148,7 +164,7 @@
     <div id="finish-modal" class="hidden">
       <div class="finish-card">
         <div id="finish-kicker" class="jp-kicker">STAGE CLEAR • 秋名山制霸</div>
-        <h2>DOWNHILL COMPLETE!</h2>
+        <h2 id="finish-title">DOWNHILL COMPLETE!</h2>
         <div id="finish-summary" class="finish-grid"></div>
         <button id="btn-retry" class="start-btn">再跑一趟 (R)</button>
       </div>

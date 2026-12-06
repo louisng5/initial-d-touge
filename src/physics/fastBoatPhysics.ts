@@ -799,6 +799,42 @@ export class FastBoatDriftCar {
     }
   }
 
+  /** Award bonus points (e.g. Near-Miss past NPC traffic in Night Traffic / Street Battle modes). */
+  public addBonusPoints(pts: number) {
+    this.driftScore += Math.round(pts);
+  }
+
+  /**
+   * Apply a clean elastic car-to-car bump from Rival or NPC traffic, clamped strictly inside track guardrails!
+   */
+  public applyExternalCollision(pushX: number, pushZ: number, dvx: number, dvz: number, intensity: number) {
+    this.x += pushX;
+    this.z += pushZ;
+    this.vx += dvx;
+    this.vz += dvz;
+    this.guardrailImpact = Math.max(this.guardrailImpact, clamp(intensity, 0.2, 1.0));
+    // Re-clamp inside guardrails so car-to-car rubbing can never push player outside the fence!
+    this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
+    this.trackHintIdx = this.trackProj.index;
+    const nFwdX = -Math.sin(this.yaw);
+    const nFwdZ = -Math.cos(this.yaw);
+    const nRightX = Math.cos(this.yaw);
+    const nRightZ = -Math.sin(this.yaw);
+    const cosLat = Math.abs(nRightX * this.trackProj.rx + nRightZ * this.trackProj.rz);
+    const sinLat = Math.abs(nFwdX * this.trackProj.rx + nFwdZ * this.trackProj.rz);
+    const maxLat = Math.max(1.2, this.track.data.guardrailOffset - (cosLat * 0.86 + sinLat * 2.16) - 0.08);
+    if (Math.abs(this.trackProj.lateralOffset) > maxLat) {
+      const side = Math.sign(this.trackProj.lateralOffset);
+      const excess = Math.abs(this.trackProj.lateralOffset) - maxLat;
+      this.x -= this.trackProj.rx * side * excess;
+      this.z -= this.trackProj.rz * side * excess;
+    }
+    this.y = this.trackProj.elevationY;
+    // Spill a bit of Fujiwara tofu water on contact!
+    this.waterCup.velX += (Math.random() > 0.5 ? 1 : -1) * intensity * 4.5;
+    this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - intensity * 4.2);
+  }
+
   public getTelemetry(): CarTelemetry {
     const speedMs = Math.hypot(this.vx, this.vz);
     const speedKmh = speedMs * 3.6;

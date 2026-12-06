@@ -1,3 +1,4 @@
+import { ActorsHudSnapshot } from '../game/trafficAndRival';
 import { CarTelemetry } from '../physics/carPhysics';
 import { TougeMapConfig } from '../physics/maps';
 import { TrackData } from '../physics/types';
@@ -25,6 +26,14 @@ export class TougeHUD {
   private driftTotalEl: HTMLElement;
   private gutterBadgeEl: HTMLElement;
   private blindBadgeEl: HTMLElement;
+  private nearMissBadgeEl: HTMLElement | null;
+  private collisionBadgeEl: HTMLElement | null;
+  private battleBannerEl: HTMLElement | null;
+  private battleRivalNameEl: HTMLElement | null;
+  private battleGapEl: HTMLElement | null;
+  private battleDotRivalEl: HTMLElement | null;
+  private battleDotPlayerEl: HTMLElement | null;
+  private finishTitleEl: HTMLElement | null;
   private waterPctEl: HTMLElement;
   private telemetryPanelEl: HTMLElement;
   private finishModalEl: HTMLElement;
@@ -65,6 +74,14 @@ export class TougeHUD {
     this.driftTotalEl = document.getElementById('hud-drift-score')!;
     this.gutterBadgeEl = document.getElementById('gutter-badge')!;
     this.blindBadgeEl = document.getElementById('blind-badge')!;
+    this.nearMissBadgeEl = document.getElementById('nearmiss-badge');
+    this.collisionBadgeEl = document.getElementById('collision-badge');
+    this.battleBannerEl = document.getElementById('battle-banner');
+    this.battleRivalNameEl = document.getElementById('battle-rival-name');
+    this.battleGapEl = document.getElementById('battle-gap');
+    this.battleDotRivalEl = document.getElementById('battle-dot-rival');
+    this.battleDotPlayerEl = document.getElementById('battle-dot-player');
+    this.finishTitleEl = document.getElementById('finish-title');
     this.waterPctEl = document.getElementById('water-pct')!;
     this.telemetryPanelEl = document.getElementById('telemetry-panel')!;
     this.finishModalEl = document.getElementById('finish-modal')!;
@@ -107,7 +124,14 @@ export class TougeHUD {
     this.telemetryPanelEl.classList.toggle('hidden', !this.telemetryVisible);
   }
 
-  public update(tel: CarTelemetry, carX: number, carZ: number, carYaw: number, headlightsOn: boolean) {
+  public update(
+    tel: CarTelemetry,
+    carX: number,
+    carZ: number,
+    carYaw: number,
+    headlightsOn: boolean,
+    actors?: ActorsHudSnapshot
+  ) {
     // Speed, Gear & AE86 105 km/h Chime
     this.speedEl.textContent = String(Math.round(tel.speedKmh)).padStart(3, '0');
     this.gearEl.textContent = tel.gear === -1 ? 'R' : tel.gear === 0 ? 'N' : String(tel.gear);
@@ -130,9 +154,38 @@ export class TougeHUD {
       this.driftComboEl.textContent = `+${tel.currentCombo.toLocaleString()} ×${tel.comboMultiplier.toFixed(1)}`;
     }
 
-    // Gutter Hook & Blind Attack Badges
+    // Gutter Hook, Blind Attack, Near-Miss & Impact Badges
     this.gutterBadgeEl.classList.toggle('visible', tel.isGutterHooked);
     this.blindBadgeEl.classList.toggle('visible', !headlightsOn);
+    if (this.nearMissBadgeEl) {
+      this.nearMissBadgeEl.classList.toggle('visible', Boolean(actors?.nearMissFlash));
+    }
+    if (this.collisionBadgeEl) {
+      this.collisionBadgeEl.classList.toggle('visible', Boolean(actors?.collisionFlash));
+    }
+
+    // 1v1 Battle Live Gap & Progress Bar
+    if (this.battleBannerEl) {
+      const showBattle = Boolean(actors?.hasRival);
+      this.battleBannerEl.classList.toggle('hidden', !showBattle);
+      if (showBattle && actors) {
+        if (this.battleRivalNameEl) {
+          this.battleRivalNameEl.textContent = `${actors.rivalName} • ${actors.rivalCar}`;
+        }
+        if (this.battleGapEl) {
+          const g = Math.round(actors.gapMeters);
+          this.battleGapEl.textContent = g >= 0 ? `+${g}m 領先` : `${g}m 落後`;
+          this.battleGapEl.classList.toggle('ahead', g >= 0);
+          this.battleGapEl.classList.toggle('behind', g < 0);
+        }
+        if (this.battleDotRivalEl) {
+          this.battleDotRivalEl.style.left = `${actors.rivalProgressPct.toFixed(1)}%`;
+        }
+        if (this.battleDotPlayerEl) {
+          this.battleDotPlayerEl.style.left = `${actors.playerProgressPct.toFixed(1)}%`;
+        }
+      }
+    }
 
     // Water cup percentage
     this.waterPctEl.textContent = `${Math.round(tel.waterCup.waterLevel)}%`;
@@ -140,11 +193,28 @@ export class TougeHUD {
     // Finish Modal
     if (tel.runFinished) {
       this.finishModalEl.classList.remove('hidden');
+      if (this.finishTitleEl) {
+        if (actors?.hasRival) {
+          this.finishTitleEl.textContent =
+            actors.battleOutcome === 'win'
+              ? `YOU WIN! 擊敗 ${actors.rivalName}!`
+              : `RIVAL WINS • 敗給 ${actors.rivalName}`;
+        } else {
+          this.finishTitleEl.textContent = 'DOWNHILL COMPLETE!';
+        }
+      }
+      const extraTraffic = actors?.hasTraffic
+        ? `<div><span>NEAR MISS</span><strong>${actors.nearMissCount} 次</strong></div>`
+        : '';
+      const extraBattle = actors?.hasRival
+        ? `<div><span>VS ${actors.rivalName}</span><strong>${actors.battleOutcome === 'win' ? 'WIN 🏆' : 'LOSE'}</strong></div>`
+        : '';
       this.finishSummaryEl.innerHTML = `
         <div><span>TIME</span><strong>${this.formatTime(tel.lapTime)}</strong></div>
         <div><span>DRIFT SCORE</span><strong>${tel.driftScore.toLocaleString()}</strong></div>
         <div><span>MAX ANGLE</span><strong>${tel.maxDriftAngle.toFixed(1)}°</strong></div>
         <div><span>TOFU WATER</span><strong>${Math.round(tel.waterCup.waterLevel)}%</strong></div>
+        ${extraBattle}${extraTraffic}
       `;
     } else {
       this.finishModalEl.classList.add('hidden');
@@ -153,7 +223,7 @@ export class TougeHUD {
     // Render Canvases
     this.drawTachometer(tel);
     this.drawWaterCup(tel);
-    this.drawMinimap(carX, carZ, carYaw);
+    this.drawMinimap(carX, carZ, carYaw, actors);
     if (this.telemetryVisible) {
       this.drawTelemetry(tel);
     }
@@ -317,7 +387,7 @@ export class TougeHUD {
     ctx.stroke();
   }
 
-  private drawMinimap(carX: number, carZ: number, carYaw: number) {
+  private drawMinimap(carX: number, carZ: number, carYaw: number, actors?: ActorsHudSnapshot) {
     const ctx = this.mapCtx;
     const w = this.mapCanvas.width;
     const h = this.mapCanvas.height;
@@ -365,6 +435,36 @@ export class TougeHUD {
     ctx.lineWidth = 4.5;
     ctx.strokeStyle = '#f59e0b';
     ctx.stroke();
+
+    // Draw NPC Traffic dots (cyan = downhill slow car, orange = oncoming uphill!)
+    if (actors?.npcMarkers && actors.npcMarkers.length > 0) {
+      for (const m of actors.npcMarkers) {
+        const [nx, ny] = toMap(m.x, m.z);
+        ctx.beginPath();
+        ctx.arc(nx, ny, 2.4, 0, Math.PI * 2);
+        ctx.fillStyle = m.oncoming ? '#fb923c' : '#38bdf8';
+        ctx.fill();
+      }
+    }
+
+    // Draw 1v1 Rival Marker (bright yellow diamond/arrow!)
+    if (actors?.rivalPos) {
+      const [rx, ry] = toMap(actors.rivalPos.x, actors.rivalPos.z);
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(-actors.rivalPos.yaw);
+      ctx.beginPath();
+      ctx.moveTo(0, -6.5);
+      ctx.lineTo(4.5, 4.5);
+      ctx.lineTo(-4.5, 4.5);
+      ctx.closePath();
+      ctx.fillStyle = '#facc15';
+      ctx.fill();
+      ctx.lineWidth = 1.3;
+      ctx.strokeStyle = '#0f172a';
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Car arrow
     const [cx, cy] = toMap(carX, carZ);
