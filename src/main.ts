@@ -10,8 +10,10 @@ import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
 import { getMapConfig, TOUGE_MAPS, TougeMapId } from './physics/maps';
 import { TougeTrack } from './physics/track';
+import { loadSavedTuning, PhysicsTuningParams } from './physics/tuningParams';
 import { AssistMode, EngineSpecId, TrackData, TransmissionMode } from './physics/types';
 import { TougeHUD } from './ui/hud';
+import { TuningPanel } from './ui/tuningPanel';
 
 async function bootstrap() {
   const viewport = document.getElementById('viewport')!;
@@ -23,6 +25,7 @@ async function bootstrap() {
   const btnAssist = document.getElementById('btn-assist') as HTMLButtonElement;
   const btnTrans = document.getElementById('btn-trans') as HTMLButtonElement;
   const btnHairpins = document.getElementById('btn-hairpins') as HTMLButtonElement;
+  const btnTuning = document.getElementById('btn-tuning') as HTMLButtonElement;
   const btnEurobeat = document.getElementById('btn-eurobeat') as HTMLButtonElement;
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
   const hudMapSwitcher = document.getElementById('hud-map-switcher')!;
@@ -105,7 +108,9 @@ async function bootstrap() {
   let track = new TougeTrack(trackData);
 
   // 2. Initialize Fast-Boat Momentum Drift Physics Engine, 1v1 Rival & NPC Traffic, Three.js Scene, VFX, Audio & HUD
+  let activeTuning: PhysicsTuningParams = loadSavedTuning();
   let car = new FastBoatDriftCar(track);
+  car.tuning = { ...activeTuning };
   const actors = new TougeActorsManager(track, currentMapId, currentModeId);
   const sceneMgr = new TougeSceneManager(viewport);
   const actorsRenderer = new TougeActorsRenderer(sceneMgr.scene);
@@ -113,6 +118,10 @@ async function bootstrap() {
   const sound = new TougeSoundEngine();
   const hud = new TougeHUD(trackData);
   const recorder = new FlightRecorder();
+  const tuningPanel = new TuningPanel(activeTuning, (nextParams) => {
+    activeTuning = { ...nextParams };
+    car.tuning = { ...activeTuning };
+  });
 
   // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
   await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
@@ -181,6 +190,7 @@ async function bootstrap() {
       nextCar.setEngineSpec(currentEngine);
       nextCar.assistMode = currentAssist;
       nextCar.setTransmissionMode(currentTrans);
+      nextCar.tuning = { ...activeTuning };
       car = nextCar;
 
       vfx.clearSkidMarks();
@@ -283,6 +293,15 @@ async function bootstrap() {
     sound.unlock();
   });
 
+  btnTuning.addEventListener('click', () => {
+    tuningPanel.toggle();
+    btnTuning.classList.toggle('active', tuningPanel.visible);
+    btnTuning.blur();
+  });
+  document.getElementById('btn-tuning-close')?.addEventListener('click', () => {
+    btnTuning.classList.remove('active');
+  });
+
   btnEurobeat.addEventListener('click', () => {
     sound.unlock();
     sound.eurobeatEnabled = !sound.eurobeatEnabled;
@@ -309,6 +328,10 @@ async function bootstrap() {
     if (actions.toggleHeadlights) sceneMgr.toggleHeadlights();
     if (actions.cycleCamera) sceneMgr.cycleCamera();
     if (actions.toggleTelemetry) hud.toggleTelemetry();
+    if (actions.toggleTuning) {
+      tuningPanel.toggle();
+      btnTuning.classList.toggle('active', tuningPanel.visible);
+    }
     if (actions.resetStart) {
       car.resetToStart();
       actors.reset(trackData.startS);
@@ -349,6 +372,9 @@ async function bootstrap() {
     }
 
     hud.update(tel, car.x, car.z, car.yaw, sceneMgr.headlightsOn, actorsSnap);
+    if (tuningPanel.visible) {
+      tuningPanel.drawCurve(tel.speedKmh, tel.isDrifting);
+    }
   }
 
   requestAnimationFrame(tick);

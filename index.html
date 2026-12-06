@@ -41,6 +41,7 @@
         <button id="btn-assist" class="pill active" title="Toggle Fast Boat (Balanced) vs Pro Boat (Deeper Slide)">FAST BOAT</button>
         <button id="btn-trans" class="pill" title="Toggle Auto / Manual Gearbox">AUTO</button>
         <button id="btn-hairpins" class="pill accent" title="Jump straight to the 5 Hairpins">五連髮夾彎</button>
+        <button id="btn-tuning" class="pill" title="Open Live Physics Tuning Panel (P)">TUNING 調車 [P]</button>
         <button id="btn-eurobeat" class="pill" title="Toggle Eurobeat Synth Pulse">EUROBEAT OFF</button>
         <button id="btn-sound" class="pill active" title="Mute / Unmute Sound (M)">SFX ON</button>
       </div>
@@ -128,8 +129,39 @@
       <span><b>H</b> 跳燈/關燈</span>
       <span><b>C</b> 視角</span>
       <span><b>T</b> 物理遙測</span>
+      <span><b>P</b> 調車面板</span>
       <span><b>R</b> 重置</span>
     </div>
+
+    <!-- Live Physics Tuning Drawer Panel [P] -->
+    <aside id="tuning-panel" class="tuning-panel hidden">
+      <div class="tuning-header">
+        <div>
+          <strong>AE86 PHYSICS TUNING</strong>
+          <span>即時物理調校（邊揸邊調，自動儲存）</span>
+        </div>
+        <button id="btn-tuning-close" class="tuning-close" title="Close (P)">✕</button>
+      </div>
+
+      <div class="tuning-curve-wrap">
+        <div class="tuning-curve-title">SPEED vs TURN-RATE CURVE (rad/s)</div>
+        <canvas id="tuning-curve-canvas" width="296" height="106"></canvas>
+      </div>
+
+      <div class="tuning-actions">
+        <button id="btn-tuning-copy" class="tuning-btn primary">複製 JSON</button>
+        <button id="btn-tuning-import" class="tuning-btn">匯入 JSON</button>
+        <button id="btn-tuning-reset" class="tuning-btn danger">還原預設</button>
+      </div>
+      <div id="tuning-status" class="tuning-status">拖動滑桿即刻生效，調完按「複製 JSON」貼返畀我！</div>
+
+      <div id="tuning-json-wrap" class="tuning-json-wrap hidden">
+        <textarea id="tuning-json-input" rows="5" spellcheck="false"></textarea>
+        <button id="btn-tuning-apply-json" class="tuning-btn primary">套用 JSON</button>
+      </div>
+
+      <div id="tuning-body" class="tuning-body"></div>
+    </aside>
 
     <!-- Start / Loading Overlay -->
     <div id="start-overlay">

@@ -4,6 +4,7 @@ export interface InputActions {
   toggleHeadlights: boolean;
   cycleCamera: boolean;
   toggleTelemetry: boolean;
+  toggleTuning: boolean;
   resetStart: boolean;
   resetOnTrack: boolean;
   shiftUp: boolean;
@@ -19,6 +20,15 @@ export class InputManager {
 
   constructor(onAnyInteraction?: () => void) {
     window.addEventListener('keydown', (e) => {
+      // Allow typing cleanly inside Tuning Panel number / JSON inputs without triggering driving controls!
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'TEXTAREA' ||
+          (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range'))
+      ) {
+        return;
+      }
       if (onAnyInteraction) onAnyInteraction();
       const code = e.code;
       if (
@@ -30,6 +40,7 @@ export class InputManager {
         if (code === 'KeyH') this.queuedActions.toggleHeadlights = true;
         if (code === 'KeyC') this.queuedActions.cycleCamera = true;
         if (code === 'KeyT') this.queuedActions.toggleTelemetry = true;
+        if (code === 'KeyP') this.queuedActions.toggleTuning = true;
         if (code === 'KeyR') this.queuedActions.resetStart = true;
         if (code === 'Backspace') this.queuedActions.resetOnTrack = true;
         if (code === 'KeyE') this.queuedActions.shiftUp = true;
@@ -60,6 +71,7 @@ export class InputManager {
       toggleHeadlights: false,
       cycleCamera: false,
       toggleTelemetry: false,
+      toggleTuning: false,
       resetStart: false,
       resetOnTrack: false,
       shiftUp: false,

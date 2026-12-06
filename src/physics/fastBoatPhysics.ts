@@ -1,4 +1,5 @@
 import { TougeTrack } from './track';
+import { cloneDefaultTuning, PhysicsTuningParams } from './tuningParams';
 import {
   AE86_SPEC,
   AssistMode,
@@ -59,6 +60,7 @@ export class FastBoatDriftCar {
   // 'sat-assist' = FAST BOAT (balanced grip & glide), 'sim' = PRO BOAT (deeper slide, tighter speed limit)
   public assistMode: AssistMode = 'sat-assist';
   public transmissionMode: TransmissionMode = 'auto';
+  public tuning: PhysicsTuningParams = cloneDefaultTuning();
 
   // World pose (AE86_Root origin = road surface contact, matching Blender 1:1!)
   public x = 0;
@@ -348,9 +350,10 @@ export class FastBoatDriftCar {
     const beta = speed > 1.8 ? Math.atan2(vRight, Math.max(1.8, Math.abs(vFwd))) : 0;
     const absBeta = Math.abs(beta);
 
-    // 2. Smooth Fast-Boat Heading Control (slightly snappier bow turn-in, INSTANT straight-line lock on release!)
-    const steerInRate = 12.5;
-    const steerOutRate = 16.5;
+    // 2. Smooth Fast-Boat Heading Control (live-tunable via this.tuning!)
+    const tp = this.tuning;
+    const steerInRate = tp.steerInRate;
+    const steerOutRate = tp.steerOutRate;
     this.steerInputFiltered = expDecay(
       this.steerInputFiltered,
       rawSteer,
@@ -359,32 +362,31 @@ export class FastBoatDriftCar {
     );
 
     const isPro = this.assistMode === 'sim';
-    // Realistic, bounded LINEAR speed-to-turn curve:
-    // 1) Physical Ackermann crawl ramp (0 -> 30 km/h) so slow turns feel weighty & grounded
-    // 2) Smooth linear slope across 35 -> 110 km/h (no crazy 200°/s helicopter spins at 30-50 km/h!)
-    // 3) Hard high-speed floor (>= 110 km/h) so 130-170 km/h retains clean, usable steering
+    // Realistic, bounded LINEAR speed-to-turn curve (all endpoints live-tunable!)
     const curSpeedKmh = speed * 3.6;
-    const lowSpeedRamp = clamp(speed / 8.3, 0, 1); // 0..30 km/h physical crawl ramp
-    const speedT = clamp((curSpeedKmh - 35.0) / (110.0 - 35.0), 0, 1);
+    const crawlRampMs = Math.max(0.5, tp.crawlRampKmh / 3.6);
+    const lowSpeedRamp = clamp(speed / crawlRampMs, 0, 1);
+    const curveSpan = Math.max(5.0, tp.curveHighKmh - tp.curveLowKmh);
+    const speedT = clamp((curSpeedKmh - tp.curveLowKmh) / curveSpan, 0, 1);
 
     const driftIntensity = clamp((absBeta - 0.08) / 0.30, 0, 1);
-    const gripTurnRate = 1.58 + (0.64 - 1.58) * speedT;  // Linear: 1.58 rad/s (<=35 km/h) -> 0.64 rad/s (>=110 km/h)
-    const driftTurnRate = 1.68 + (0.54 - 1.68) * speedT; // Realistic drift: 1.68 rad/s (96°/s) -> 0.54 rad/s (31°/s)
+    const gripTurnRate = tp.gripTurnLow + (tp.gripTurnHigh - tp.gripTurnLow) * speedT;
+    const driftTurnRate = tp.driftTurnLow + (tp.driftTurnHigh - tp.driftTurnLow) * speedT;
     const baseTurnRate = gripTurnRate + (driftTurnRate - gripTurnRate) * driftIntensity;
 
-    // Modest, realistic trail-brake / handbrake turn-in bonus (hard-capped at 2.15 rad/s = 123°/s!)
+    // Trail-brake / handbrake turn-in bonus (hard-capped at tp.maxYawRateCap!)
     const hbSpeedScale = 0.90 + (0.45 - 0.90) * speedT;
     const hbTurnMult =
-      1.0 + (handbrake * 0.62 + brake * 0.16 + this.clutchKickBoost * 0.18) * hbSpeedScale;
+      1.0 + (handbrake * tp.hbTurnBonus + brake * tp.brakeTurnBonus + this.clutchKickBoost * 0.18) * hbSpeedScale;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
 
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
     const rawTargetYaw =
       -this.steerInputFiltered * baseTurnRate * hbTurnMult * lowSpeedRamp * reverseSign;
-    const targetYawRate = clamp(rawTargetYaw, -2.15, 2.15);
+    const targetYawRate = clamp(rawTargetYaw, -tp.maxYawRateCap, tp.maxYawRateCap);
 
     // Boat-like rotational inertia: responsive turn-in, crisp settling to 0 when you let go of A/D!
-    const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? 8.6 : 10.4) : 14.0;
+    const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? tp.yawTrackRate * 0.83 : tp.yawTrackRate) : 14.0;
     this.yawRate = expDecay(this.yawRate, targetYawRate, yawTrackRate, dt);
     this.yaw += this.yawRate * dt;
 
@@ -405,7 +407,7 @@ export class FastBoatDriftCar {
 
     // 3. Longitudinal Propulsion ("Propeller Thrust" along boat nose), Braking & Downhill Gravity!
     const isGroupA = this.engineSpec.id === 'group-a-20v';
-    const maxAccelBase = isGroupA ? 8.2 : 6.4; // Crisp 4A-GE touge pull (~0-100 km/h in ~6.5s)
+    const maxAccelBase = isGroupA ? tp.maxAccel * 1.28 : tp.maxAccel;
     const maxSpeedMs = isGroupA ? 52.0 : 44.5; // ~160 km/h stock / ~187 km/h Group A
     const powerFade = clamp(1.0 - (Math.max(0, vFwd) / maxSpeedMs) ** 1.6, 0.08, 1.0);
 
@@ -433,31 +435,30 @@ export class FastBoatDriftCar {
       const aeroDrag = 0.00052 * vFwd * Math.abs(vFwd);
       const rollDrag = 0.14 * Math.sign(vFwd);
       const engineBrake = (1 - throttle) * (driveActive ? 1.15 : 0.1) * Math.sign(vFwd);
-      const driftScrub = Math.min(3.5, Math.abs(vRight) * 0.24) * Math.sign(vFwd);
+      const driftScrub = Math.min(3.5, Math.abs(vRight) * tp.driftScrub) * Math.sign(vFwd);
       aFwd -= aeroDrag + (Math.abs(vFwd) > 0.1 ? rollDrag + engineBrake + driftScrub : 0);
 
-      // Service brakes (~1.05G real braking) + Handbrake (~0.42G rear drag)
+      // Service brakes + Handbrake drag
       if (brake > 0 && Math.abs(vFwd) > 0.05) {
-        aFwd -= Math.sign(vFwd) * brake * 10.6;
+        aFwd -= Math.sign(vFwd) * brake * tp.brakeForce;
       }
       if (handbrake > 0 && Math.abs(vFwd) > 0.05) {
-        aFwd -= Math.sign(vFwd) * handbrake * 4.4;
+        aFwd -= Math.sign(vFwd) * handbrake * tp.handbrakeDrag;
       }
     }
 
     // 4. FAST-BOAT WATER-KEEL LATERAL MOMENTUM (Balanced Heading vs Movement-Direction Carving!)
-    // High small-angle keel bite (6.4) makes movement direction closely track your nose on high-speed sweepers (no plowing straight!),
-    // while progressive keel softening past 7° + Space handbrake + Newtonian lateral-G cap deliver lush 20°-35° hairpin drifts!
-    const baseKeelStiffness = isPro ? 5.0 : 6.6;
-    const baseMaxLatG = isPro ? 1.32 : 1.54;
+    const baseKeelStiffness = isPro ? tp.keelStiffness * 0.76 : tp.keelStiffness;
+    const baseMaxLatG = isPro ? tp.maxLatG * 0.86 : tp.maxLatG;
 
-    // Progressive keel release past 6.5° (0.11 rad) or Space handbrake -> juicy 20°-35° boat drifts in hairpins!
-    const slideFactor = clamp((absBeta - 0.11) / 0.34, 0, 1);
+    // Progressive keel release past driftReleaseDeg or Space handbrake -> juicy boat drifts in hairpins!
+    const releaseRad = (tp.driftReleaseDeg * Math.PI) / 180;
+    const slideFactor = clamp((absBeta - releaseRad) / 0.34, 0, 1);
     const straightRecover = Math.abs(rawSteer) < 0.05 && handbrake < 0.1 ? 1.35 : 1.0;
-    const driftSoften = slideFactor * (0.52 + throttle * 0.24) + this.clutchKickBoost * 0.38;
+    const driftSoften = slideFactor * (tp.driftSoften + throttle * 0.24) + this.clutchKickBoost * 0.38;
     const keelStiffness =
       handbrake > 0.1
-        ? baseKeelStiffness * (1.0 - handbrake * 0.84)
+        ? baseKeelStiffness * (1.0 - handbrake * tp.hbGripDrop)
         : baseKeelStiffness * Math.max(0.24, 1.0 - driftSoften) * straightRecover;
 
     const maxLatAccel =
@@ -591,7 +592,7 @@ export class FastBoatDriftCar {
     // Turning RIGHT => latG > 0 => +dynRoll => car leans LEFT (outward)!
     // Turning LEFT  => latG < 0 => -dynRoll => car leans RIGHT (outward)!
     const targetDynPitch = clamp(this.longG * 0.042, -0.065, 0.045);
-    const targetDynRoll = clamp(this.latG * 0.072, -0.115, 0.115);
+    const targetDynRoll = clamp(this.latG * tp.bodyRollScale, -0.18, 0.18);
     // Physical gutter dip tilt: left wheels dropping into left gutter tilts roof LEFT (+Z)!
     const leftIn = (this.wheels[0].inGutter ? 1 : 0) + (this.wheels[2].inGutter ? 1 : 0);
     const rightIn = (this.wheels[1].inGutter ? 1 : 0) + (this.wheels[3].inGutter ? 1 : 0);
