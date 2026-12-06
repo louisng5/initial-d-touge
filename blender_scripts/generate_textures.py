@@ -366,28 +366,37 @@ def make_hk_street_textures(font_path):
       - hk_chevron_wall.png: Iconic black-and-white chevron barrier wall (beacon_hill.jpg!)
       - hk_gantry_1..6.png: 6 REAL section-specific bilingual HK overhead gantry signs!
     """
-    # 1. HK GEO Concrete Retaining Wall (護土牆 + 排水孔)
+    # 1. Authentic HK GEO Terraced Concrete + Vegetated Green Berm Slope (matches ching_cheung_1.jpg!)
     out_geo = os.path.join(TEX_DIR, "hk_geo_slope.png")
     w, h = 512, 512
     rng = random.Random(11)
-    img = Image.new("RGB", (w, h), (168, 170, 166))
+    img = Image.new("RGB", (w, h), (168, 170, 165))
     px = img.load()
     for y in range(h):
+        # Upper half of each 256px band: terraced green grass catch-slope; lower half: HK shotcrete wall!
+        band_y = y % 256
+        is_green_berm = band_y < 112
         for x in range(w):
             n = rng.randint(-10, 10)
-            v = max(110, min(205, 168 + n))
-            px[x, y] = (v, v + 1, v - 2)
+            if is_green_berm:
+                px[x, y] = (
+                    max(42, min(118, 72 + n)),
+                    max(78, min(152, 114 + n)),
+                    max(38, min(96, 58 + n)),
+                )
+            else:
+                v = max(124, min(204, 168 + n))
+                px[x, y] = (v, v + 1, v - 2)
     draw = ImageDraw.Draw(img)
-    # Concrete panel seams (vertical & horizontal terraced joints)
-    for x in range(0, w, 128):
-        draw.line([(x, 0), (x, h)], fill=(122, 124, 120), width=4)
-    for y in range(0, h, 128):
-        draw.line([(0, y), (w, y)], fill=(116, 118, 114), width=5)
-    # Dark circular drainage weep holes & rainwater streaks!
-    for y in range(64, h, 128):
-        for x in range(64, w, 128):
-            draw.rectangle([x - 4, y, x + 4, min(h - 1, y + 48)], fill=(138, 140, 134))
-            draw.ellipse([x - 7, y - 7, x + 7, y + 7], fill=(54, 58, 56))
+    for by in (0, 256):
+        # Crisp concrete berm ledge separating green slope & concrete wall
+        draw.rectangle([0, by + 106, w, by + 122], fill=(192, 194, 188))
+        draw.line([(0, by + 122), (w, by + 122)], fill=(112, 114, 110), width=4)
+        # Concrete panel seams & drainage weep holes on shotcrete wall half
+        for x in range(0, w, 128):
+            draw.line([(x, by + 122), (x, by + 256)], fill=(122, 124, 120), width=3)
+            draw.rectangle([x + 60, by + 178, x + 68, by + 236], fill=(138, 140, 134))
+            draw.ellipse([x + 58, by + 172, x + 70, by + 184], fill=(54, 58, 56))
     img.save(out_geo)
     print(f"[Tex] Saved {out_geo}")
 
@@ -408,36 +417,39 @@ def make_hk_street_textures(font_path):
     img.save(out_ch)
     print(f"[Tex] Saved {out_ch}")
 
-    # 3. 6 Real Section-Specific Hong Kong Bilingual Overhead Gantry Signs (HK Transport Blue + Expressway Green!)
+    # 3. 8 Real Section-Specific Hong Kong Bilingual Overhead Gantry Signs
+    #    Authentic HK Transport Dept layout (matches ching_cheung_1.jpg!): English ABOVE Chinese + 3 Yellow Route Shields!
     gantries = [
-        ("hk_gantry_1.png", (10, 82, 158), "7", "黃大仙   沙田   觀塘", "WONG TAI SIN  •  SHA TIN  •  KWUN TONG"),
-        ("hk_gantry_2.png", (4, 102, 68), "1", "獅子山隧道 沙田 ↗  |  黃大仙 觀塘", "LION ROCK TUNNEL (SHA TIN)  •  KWUN TONG"),
-        ("hk_gantry_3.png", (10, 82, 158), "7", "天馬苑   竹園   黃大仙中心", "TIN MA COURT  •  WONG TAI SIN CENTRAL"),
-        ("hk_gantry_4.png", (10, 82, 158), "7", "黃大仙祠 ↗  |  鑽石山   觀塘", "WONG TAI SIN TEMPLE  •  DIAMOND HILL"),
-        ("hk_gantry_5.png", (4, 102, 68), "2", "大老山隧道 沙田 ↗  |  彩虹  觀塘", "TATE'S CAIRN TUNNEL  •  CHOI HUNG • KWUN TONG"),
-        ("hk_gantry_6.png", (10, 82, 158), "7", "彩虹邨  清水灣 ↗  |  觀塘  將軍澳", "CHOI HUNG  •  KWUN TONG  •  TSEUNG KWAN O"),
+        ("hk_gantry_1.png", (12, 86, 164), "7", "Choi Hung & Kwun Tong", "沙田   黃大仙   彩虹及觀塘"),
+        ("hk_gantry_2.png", (4, 104, 70), "1", "Lion Rock Tunnel (Sha Tin) ↗  |  Kwun Tong", "獅子山隧道 沙田 ↗  |  黃大仙 觀塘"),
+        ("hk_gantry_3.png", (12, 86, 164), "7", "Wong Tai Sin & Diamond Hill", "天馬苑   竹園   黃大仙及鑽石山"),
+        ("hk_gantry_4.png", (12, 86, 164), "7", "Wong Tai Sin Temple ↗  |  Choi Hung", "黃大仙祠 ↗  |  鑽石山  彩虹  觀塘"),
+        ("hk_gantry_5.png", (4, 104, 70), "2", "Tate's Cairn Tunnel ↗  |  Kwun Tong", "大老山隧道 沙田 ↗  |  彩虹  觀塘"),
+        ("hk_gantry_6.png", (12, 86, 164), "7", "Clear Water Bay ↗  |  Kowloon Bay & Kwun Tong", "清水灣 彩虹邨 ↗  |  九龍灣  觀塘"),
+        ("hk_gantry_7.png", (12, 86, 164), "7", "Kowloon Bay  •  Ngau Tau Kok  •  Kwun Tong", "九龍灣   牛頭角   觀塘及藍田"),
+        ("hk_gantry_8.png", (4, 104, 70), "7", "Kwun Tong  •  Tseung Kwan O  •  EHC Tunnel", "觀塘   將軍澳   東區海底隧道"),
     ]
-    for fname, bg_rgb, route_num, zh_text, en_text in gantries:
+    for fname, bg_rgb, route_num, en_text, zh_text in gantries:
         out = os.path.join(TEX_DIR, fname)
         gw, gh = 1024, 320
         img = Image.new("RGB", (gw, gh), bg_rgb)
         draw = ImageDraw.Draw(img)
         draw.rectangle([10, 10, gw - 11, gh - 11], outline=(246, 248, 250), width=8)
-        # Iconic yellow Hong Kong Route shield on top-left
-        draw.rectangle([34, 32, 126, 124], fill=(248, 198, 24), outline=(18, 20, 22), width=5)
         if font_path:
-            f_num = ImageFont.truetype(font_path, 68)
-            f_zh = ImageFont.truetype(font_path, 52)
-            f_en = ImageFont.truetype(font_path, 31)
-            draw.text((62, 40), route_num, fill=(16, 18, 20), font=f_num)
-            draw.text((150, 36), zh_text, fill=(250, 252, 252), font=f_zh)
-            draw.text((152, 114), en_text, fill=(238, 246, 250), font=f_en)
+            f_en = ImageFont.truetype(font_path, 36)
+            f_zh = ImageFont.truetype(font_path, 54)
+            f_num = ImageFont.truetype(font_path, 42)
+            draw.text((48, 34), en_text, fill=(242, 248, 252), font=f_en)
+            draw.text((48, 94), zh_text, fill=(252, 254, 255), font=f_zh)
         else:
             draw.text((60, 60), f"{route_num} {en_text}", fill=(255, 255, 255))
-        # 3 crisp downward lane arrows
+        # Iconic HK bottom row: Yellow Route Shield + crisp downward white arrow per lane (matches ching_cheung_1.jpg!)
         for ax in (210, 512, 814):
-            draw.rectangle([ax - 10, 196, ax + 10, 252], fill=(248, 250, 252))
-            draw.polygon([(ax - 32, 246), (ax + 32, 246), (ax, 290)], fill=(248, 250, 252))
+            draw.rectangle([ax - 88, 206, ax - 32, 262], fill=(248, 198, 24), outline=(18, 20, 22), width=4)
+            if font_path:
+                draw.text((ax - 73, 210), route_num, fill=(16, 18, 20), font=f_num)
+            draw.rectangle([ax - 8, 198, ax + 8, 250], fill=(248, 250, 252))
+            draw.polygon([(ax - 28, 244), (ax + 28, 244), (ax, 286)], fill=(248, 250, 252))
         img.save(out)
         print(f"[Tex] Saved {out}")
 

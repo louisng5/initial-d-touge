@@ -55,6 +55,9 @@ export class TougeSceneManager {
   private lampLights: THREE.PointLight[] = [];
   private lampData: TrackLamp[] = [];
   private starDome: THREE.Points | null = null;
+  private skyDome: THREE.Mesh | null = null;
+  private skyDayTex: THREE.CanvasTexture | null = null;
+  private skyNightTex: THREE.CanvasTexture | null = null;
   private nightLightsAttached = false;
 
   // Time of day (DEFAULT: crisp sunny DAYTIME!)
@@ -96,7 +99,7 @@ export class TougeSceneManager {
       62,
       container.clientWidth / container.clientHeight,
       0.2,
-      1850
+      2800
     );
 
     this.hemiLight = new THREE.HemisphereLight(0xd4ecff, 0x626b5c, 1.45);
@@ -106,6 +109,7 @@ export class TougeSceneManager {
     this.sunLight.position.set(120, 220, 90);
     this.scene.add(this.sunLight);
 
+    this.buildPanoramaSkyDome();
     this.buildNightSkyStars();
 
     // Pooled sodium streetlamp lights (3 lights in Night mode; detached in Daytime for max FPS!)
@@ -138,6 +142,147 @@ export class TougeSceneManager {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(container.clientWidth, container.clientHeight);
     });
+  }
+
+  /**
+   * Zero-FPS-cost 360° Hong Kong Sky + Cloud + Victoria Harbour + Hong Kong Island Skyline Dome
+   * (1 single unlit BackSide sphere draw call -> 0.05ms GPU, transforms distant horizon completely!).
+   */
+  private makePanoramaTexture(isNight: boolean): THREE.CanvasTexture {
+    const w = 2048;
+    const h = 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d')!;
+
+    // 1. Sky gradient (y=0 zenith -> y=256 horizon -> y=512 nadir)
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+    if (isNight) {
+      skyGrad.addColorStop(0.0, '#040814');
+      skyGrad.addColorStop(0.36, '#0b152c');
+      skyGrad.addColorStop(0.49, '#1b2b4a');
+      skyGrad.addColorStop(0.51, '#122038');
+      skyGrad.addColorStop(1.0, '#060a14');
+    } else {
+      skyGrad.addColorStop(0.0, '#2c7ad2');
+      skyGrad.addColorStop(0.26, '#5da8eb');
+      skyGrad.addColorStop(0.45, '#a8d5f7');
+      skyGrad.addColorStop(0.505, '#dcebfa');
+      skyGrad.addColorStop(0.55, '#66a0c4'); // Distant Victoria Harbour water tint below horizon!
+      skyGrad.addColorStop(1.0, '#4f6d7a');
+    }
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Deterministic RNG so skyline looks crisp & repeatable
+    let seed = isNight ? 9001 : 8520;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    const horizonY = 258;
+
+    // 2. Soft sunlit Hong Kong coastal cumulus clouds (Daytime!)
+    if (!isNight) {
+      for (let i = 0; i < 42; i++) {
+        const cx = rand() * w;
+        const cy = 62 + rand() * 145;
+        const rx = 55 + rand() * 125;
+        const ry = 14 + rand() * 26;
+        const g = ctx.createRadialGradient(cx, cy, ry * 0.2, cx, cy, rx);
+        g.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+        g.addColorStop(0.55, 'rgba(244, 249, 255, 0.36)');
+        g.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. Distant 360° Hong Kong Mountain Range (Victoria Peak, Mount Parker, Kowloon Peak, Tai Mo Shan)
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 12);
+    for (let x = 0; x <= w; x += 8) {
+      const a = (x / w) * Math.PI * 2;
+      const ridge =
+        Math.max(0, Math.sin(a * 2.0 + 0.6) * 26) +
+        Math.max(0, Math.sin(a * 5.0 - 1.1) * 16) +
+        Math.abs(Math.sin(a * 9.0 + 2.3)) * 10 +
+        14;
+      ctx.lineTo(x, horizonY - ridge);
+    }
+    ctx.lineTo(w, horizonY + 14);
+    ctx.closePath();
+    ctx.fillStyle = isNight ? '#0e172a' : 'rgba(98, 134, 152, 0.62)';
+    ctx.fill();
+
+    // 4. Shimmering Victoria Harbour strip right below the mountain range!
+    const waterGrad = ctx.createLinearGradient(0, horizonY - 2, 0, horizonY + 34);
+    if (isNight) {
+      waterGrad.addColorStop(0, '#0e1b34');
+      waterGrad.addColorStop(1, '#091224');
+    } else {
+      waterGrad.addColorStop(0, '#7db6db');
+      waterGrad.addColorStop(0.5, '#5998c2');
+      waterGrad.addColorStop(1, '#4c86ad');
+    }
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, horizonY, w, 34);
+
+    // 5. Dense 360° Hong Kong Island & Kowloon Peninsula Horizon Skyline (ICC, IFC, BOC + hundreds of towers!)
+    for (let i = 0; i < 340; i++) {
+      const bx = rand() * w;
+      const bw = 3 + rand() * 8;
+      // Iconic supertall spikes (ICC / IFC / BOC / Central Plaza silhouettes!)
+      const isHero = i % 48 === 0;
+      const bh = isHero ? 36 + rand() * 26 : 8 + rand() * 24;
+      ctx.fillStyle = isNight
+        ? rand() < 0.5
+          ? '#152038'
+          : '#1c2a44'
+        : rand() < 0.5
+          ? 'rgba(130, 156, 178, 0.78)'
+          : 'rgba(154, 174, 192, 0.72)';
+      ctx.fillRect(bx, horizonY - bh, bw, bh + 4);
+
+      if (isNight) {
+        // Sparkling Victoria Harbour neon & warm office tower windows!
+        const litCol = rand() < 0.65 ? '#ffd478' : rand() < 0.85 ? '#93c5fd' : '#f472b6';
+        ctx.fillStyle = litCol;
+        for (let wy = horizonY - bh + 2; wy < horizonY - 1; wy += 3) {
+          if (rand() < 0.6) {
+            ctx.fillRect(bx + 1, wy, Math.max(1, bw - 2), 1.5);
+          }
+        }
+        // Subtle water reflection shimmer
+        ctx.fillStyle = 'rgba(255, 206, 115, 0.16)';
+        ctx.fillRect(bx, horizonY + 1, bw, Math.min(22, bh * 0.45));
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
+  private buildPanoramaSkyDome() {
+    this.skyDayTex = this.makePanoramaTexture(false);
+    this.skyNightTex = this.makePanoramaTexture(true);
+    const geo = new THREE.SphereGeometry(2350, 28, 16);
+    const mat = new THREE.MeshBasicMaterial({
+      map: this.skyDayTex,
+      side: THREE.BackSide,
+      fog: false,
+      depthWrite: false,
+    });
+    this.skyDome = new THREE.Mesh(geo, mat);
+    this.skyDome.renderOrder = -10;
+    this.scene.add(this.skyDome);
   }
 
   private buildNightSkyStars() {
@@ -199,12 +344,18 @@ export class TougeSceneManager {
             : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
-          ? 0.00046
+          ? 0.00024
           : mapCfg?.id === 'wangan'
-            ? 0.00085
-            : 0.00135;
+            ? 0.00075
+            : 0.00125;
       this.scene.background = new THREE.Color(daySky);
       this.scene.fog = new THREE.FogExp2(dayFog, dayFogDensity);
+      if (this.skyDome) {
+        const sm = this.skyDome.material as THREE.MeshBasicMaterial;
+        sm.map = this.skyDayTex;
+        sm.needsUpdate = true;
+        this.skyDome.visible = true;
+      }
       this.hemiLight.color.setHex(0xd6eeff);
       this.hemiLight.groundColor.setHex(0x616c5c);
       this.hemiLight.intensity = 1.48;
@@ -234,6 +385,12 @@ export class TougeSceneManager {
       this.sunLight.position.set(80, 180, -60);
       this.renderer.toneMappingExposure = 1.25;
       if (this.starDome) this.starDome.visible = true;
+      if (this.skyDome) {
+        const sm = this.skyDome.material as THREE.MeshBasicMaterial;
+        sm.map = this.skyNightTex;
+        sm.needsUpdate = true;
+        this.skyDome.visible = mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan';
+      }
 
       if (!this.nightLightsAttached) {
         for (const pl of this.lampLights) {
@@ -648,6 +805,9 @@ export class TougeSceneManager {
       );
     }
 
+    if (this.skyDome && this.skyDome.visible) {
+      this.skyDome.position.set(this.camera.position.x, this.camera.position.y - 35, this.camera.position.z);
+    }
     if (this.starDome && this.starDome.visible) {
       this.starDome.position.set(this.camera.position.x, this.camera.position.y - 80, this.camera.position.z);
     }

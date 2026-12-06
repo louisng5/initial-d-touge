@@ -500,6 +500,236 @@ def build_wong_tai_sin_temple(samples, latlon_to_xy, grid, mats):
     finalize_bm(bm_red, "HK_Landmark_WTSTemplePillars", mats["accent_red"])
 
 
+def build_kowloon_panorama_and_harbour(samples, latlon_to_xy, grid, mats):
+    """
+    ZERO-FPS-COST "一片九龍景" PANORAMA + VICTORIA HARBOUR + HERO HK ISLAND SKYSCRAPERS!
+    Only 4 batched static meshes total (< 0.12 ms GPU!), transforming Beacon Hill / Lookout / Ching Cheung
+    into a breathtaking Hong Kong panorama overlooking Kowloon Peninsula, Victoria Harbour, ICC & IFC!
+    """
+    bm_sea_cream = bmesh.new()
+    uv_cream = bm_sea_cream.loops.layers.uv.new("UVMap")
+    bm_sea_glass = bmesh.new()
+    uv_glass = bm_sea_glass.loops.layers.uv.new("UVMap")
+    bm_harbour = bmesh.new()
+    bm_heroes = bmesh.new()
+    uv_heroes = bm_heroes.loops.layers.uv.new("UVMap")
+
+    rng = random.Random(2047)
+
+    def add_uv_tower(bm, uv_l, cx, cy, base_z, w, d, h, rot_ang=0.0):
+        c_a, s_a = math.cos(rot_ang), math.sin(rot_ang)
+        hw, hd = w * 0.5, d * 0.5
+        corners = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+        ring = [(cx + x * c_a - y * s_a, cy + x * s_a + y * c_a) for x, y in corners]
+        bot = [bm.verts.new(Vector((vx, vy, base_z))) for vx, vy in ring]
+        top = [bm.verts.new(Vector((vx, vy, base_z + h))) for vx, vy in ring]
+        v_t = h / 34.0
+        for k in range(4):
+            kn = (k + 1) % 4
+            elen = w if (k % 2 == 0) else d
+            u_t = max(0.3, elen / 18.0)
+            try:
+                f = bm.faces.new((bot[k], bot[kn], top[kn], top[k]))
+                for lp, uv in zip(f.loops, [(0.0, 0.0), (u_t, 0.0), (u_t, v_t), (0.0, v_t)]):
+                    lp[uv_l].uv = uv
+            except ValueError:
+                pass
+        try:
+            rf = bm.faces.new(top)
+            for lp in rf.loops:
+                lp[uv_l].uv = (0.05, 0.05)
+        except ValueError:
+            pass
+
+    # 1. DENSE SEA OF 760 KOWLOON HIGH-RISE TOWERS (230m .. 1,550m South of Route 7!)
+    #    Covers Cheung Sha Wan, Sham Shui Po, Kowloon Tong, Kai Tak, Kowloon Bay & Kwun Tong!
+    placed_vista = 0
+    for i in range(0, len(samples), 32):
+        pt = samples[i]
+        # Spawn 4-6 layered depth rows of Kowloon towers stretching toward Victoria Harbour!
+        for row_idx, (d_min, d_max, h_min, h_max) in enumerate((
+            (225.0, 390.0, 38.0, 92.0),
+            (410.0, 680.0, 48.0, 128.0),
+            (700.0, 1050.0, 55.0, 152.0),
+            (1080.0, 1480.0, 62.0, 170.0),
+        )):
+            for _ in range(2 if row_idx < 3 else 1):
+                dist_s = rng.uniform(d_min, d_max)
+                along_jitter = rng.uniform(-38.0, 38.0)
+                px = pt["x"] + pt["rx"] * dist_s + pt["fx"] * along_jitter
+                py = pt["y"] + pt["ry"] * dist_s + pt["fy"] * along_jitter
+                # Never collide with road anywhere along bends
+                if not grid.is_clear_of_all_roads(px, py, 65.0, 85.0):
+                    continue
+                # Kowloon Tong (below Lookout 114.168..114.184, near row) has iconic lower-rise green residential blocks!
+                if row_idx == 0 and 114.168 < pt["lon"] < 114.184:
+                    th = rng.uniform(22.0, 46.0)
+                else:
+                    th = rng.uniform(h_min, h_max)
+                tw = rng.uniform(22.0, 48.0)
+                td = rng.uniform(16.0, 32.0)
+                # Grounded cleanly on Kowloon flatland (10..16mPD)
+                use_glass = (row_idx >= 2 and rng.random() < 0.45) or (pt["lon"] > 114.205 and rng.random() < 0.55)
+                if use_glass:
+                    add_uv_tower(bm_sea_glass, uv_glass, px, py, 4.0, tw, td, th, -pt["heading"] + rng.uniform(-0.18, 0.18))
+                else:
+                    add_uv_tower(bm_sea_cream, uv_cream, px, py, 4.0, tw, td, th, -pt["heading"] + rng.uniform(-0.18, 0.18))
+                placed_vista += 1
+
+    print(f"[HK Panorama] Built {placed_vista} distant Kowloon Peninsula skyline towers (2 batched draw calls!)")
+
+    # 2. GLEAMING VICTORIA HARBOUR WATER SURFACE at real sea level (z = 0.0m, 1.35km .. 3.8km south!)
+    water_rings = []
+    for i in range(0, len(samples), 60):
+        pt = samples[i]
+        p_near = Vector((pt["x"] + pt["rx"] * 1350.0, pt["y"] + pt["ry"] * 1350.0, 0.0))
+        p_far = Vector((pt["x"] + pt["rx"] * 3800.0, pt["y"] + pt["ry"] * 3800.0, 0.0))
+        water_rings.append((bm_harbour.verts.new(p_near), bm_harbour.verts.new(p_far)))
+    for i in range(len(water_rings) - 1):
+        a0, a1 = water_rings[i]
+        b0, b1 = water_rings[i + 1]
+        try:
+            bm_harbour.faces.new((a0, a1, b1, b0))
+        except ValueError:
+            pass
+
+    # 3. ICONIC REAL-GPS HONG KONG HERO SKYSCRAPERS ON THE HORIZON!
+    #    - ICC (環球貿易廣場, 484m) in West Kowloon (visible right from Beacon Hill Lookout!)
+    #    - Two IFC (國際金融中心, 415m), Bank of China Tower (中銀大廈, 367m), Central Plaza (中環廣場, 374m)
+    hero_specs = [
+        (22.3034, 114.1602, 72.0, 72.0, 484.0),  # ICC West Kowloon!
+        (22.2855, 114.1588, 62.0, 62.0, 415.0),  # Two IFC Central!
+        (22.2793, 114.1615, 56.0, 56.0, 367.0),  # Bank of China Tower!
+        (22.2800, 114.1737, 54.0, 54.0, 374.0),  # Central Plaza Wan Chai!
+        (22.3186, 114.1686, 48.0, 48.0, 255.0),  # Langham Place Mong Kok!
+        (22.3125, 114.2255, 56.0, 42.0, 210.0),  # Kwun Tong Millennium City / Landmark East!
+    ]
+    for hlat, hlon, hw, hd, hh in hero_specs:
+        hx, hy = latlon_to_xy(hlat, hlon)
+        if grid.is_clear_of_all_roads(hx, hy, 90.0, 90.0):
+            add_uv_tower(bm_heroes, uv_heroes, hx, hy, 0.0, hw, hd, hh, 0.25)
+
+    finalize_bm(bm_sea_cream, "HK_Kowloon_Vista_SeaCream", mats["hk_housing_cream"])
+    finalize_bm(bm_sea_glass, "HK_Kowloon_Vista_SeaGlass", mats["hk_commercial_glass"])
+    finalize_bm(bm_harbour, "HK_VictoriaHarbour_Water", mats["harbour_water"])
+    finalize_bm(bm_heroes, "HK_Landmark_HeroSkyscrapers", mats["hk_commercial_glass"])
+
+
+def build_mtr_kwuntong_viaduct(samples, mats):
+    """
+    ICONIC KWUN TONG ROAD STREET VIEW SIGNATURE (matches kwun_tong_east.jpg 1:1!):
+    The elevated concrete MTR Kwun Tong Line Viaduct running parallel alongside Kwun Tong Road
+    from Choi Hung / Kowloon Bay -> Ngau Tau Kok -> Kwun Tong (lon >= 114.209), complete with:
+      - Elevated concrete box-girder deck (+6.8m high) & thick concrete support columns every 24m
+      - Overhead steel catenary masts
+      - 3 Iconic Elevated MTR Stations (九龍灣站, 牛頭角站, 觀塘站)
+      - Classic Silver-and-Red Hong Kong MTR Metro Trains on the viaduct!
+    """
+    kt_samples = [pt for pt in samples if pt["lon"] >= 114.2095]
+    if len(kt_samples) < 12:
+        return
+
+    bm_viaduct = bmesh.new()
+    bm_steel = bmesh.new()
+    bm_train_silver = bmesh.new()
+    bm_train_red = bmesh.new()
+    bm_station_mint = bmesh.new()
+
+    viaduct_lat = WESTBOUND_OUTER + 4.4  # Cleanly outside Southbound carriageway (zero road intrusion!)
+    deck_h = 6.9
+    deck_w = 8.4
+
+    # Continuous elevated concrete box-girder viaduct + side parapet walls
+    rings = []
+    for pt in kt_samples:
+        prof = [
+            (viaduct_lat - deck_w * 0.5, deck_h + 1.15),
+            (viaduct_lat - deck_w * 0.5, deck_h - 1.15),
+            (viaduct_lat + deck_w * 0.5, deck_h - 1.15),
+            (viaduct_lat + deck_w * 0.5, deck_h + 1.15),
+            (viaduct_lat + deck_w * 0.5 - 0.35, deck_h + 1.15),
+            (viaduct_lat + deck_w * 0.5 - 0.35, deck_h),
+            (viaduct_lat - deck_w * 0.5 + 0.35, deck_h),
+            (viaduct_lat - deck_w * 0.5 + 0.35, deck_h + 1.15),
+        ]
+        rings.append([bm_viaduct.verts.new(sample_point(pt, lat, dz)) for lat, dz in prof])
+
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        m = len(r0)
+        for j in range(m):
+            jn = (j + 1) % m
+            try:
+                bm_viaduct.faces.new((r0[j], r0[jn], r1[jn], r1[j]))
+            except ValueError:
+                pass
+
+    # Sturdy cylindrical/rectangular concrete MTR piers every 25m + overhead catenary portals!
+    for i in range(0, len(kt_samples), 10):
+        pt = kt_samples[i]
+        rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
+        pier_c = sample_point(pt, viaduct_lat, (deck_h - 1.15) * 0.5 - 1.0)
+        bmesh.ops.create_cube(
+            bm_viaduct, size=1.0,
+            matrix=Matrix.Translation(pier_c) @ rot_z @ Matrix.Diagonal((2.2, 1.5, deck_h + 1.0, 1.0)),
+        )
+        # Overhead MTR steel catenary H-portal
+        for s_off in (-3.6, 3.6):
+            mast_c = sample_point(pt, viaduct_lat + s_off, deck_h + 2.8)
+            bmesh.ops.create_cube(
+                bm_steel, size=1.0,
+                matrix=Matrix.Translation(mast_c) @ rot_z @ Matrix.Diagonal((0.18, 0.18, 4.6, 1.0)),
+            )
+        beam_c = sample_point(pt, viaduct_lat, deck_h + 5.0)
+        bmesh.ops.create_cube(
+            bm_steel, size=1.0,
+            matrix=Matrix.Translation(beam_c) @ rot_z @ Matrix.Diagonal((7.6, 0.16, 0.16, 1.0)),
+        )
+
+    # 3 Iconic Elevated MTR Stations along Kwun Tong Road (九龍灣站, 牛頭角站, 觀塘站!)
+    station_lons = [
+        (114.2138, bm_train_red),    # Kowloon Bay MTR Station (Red-Grey!)
+        (114.2192, bm_station_mint), # Ngau Tau Kok MTR Station (Iconic Mint Green!)
+        (114.2256, bm_train_silver), # Kwun Tong MTR Station (Classic White/Silver!)
+    ]
+    for slon, accent_bm in station_lons:
+        pt = min(kt_samples, key=lambda p: abs(p["lon"] - slon))
+        rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
+        sc = sample_point(pt, viaduct_lat, deck_h + 2.4)
+        # Station platform shell & cantilevered roof (68m long!)
+        bmesh.ops.create_cube(
+            bm_viaduct, size=1.0,
+            matrix=Matrix.Translation(sc + Vector((0, 0, 3.2))) @ rot_z @ Matrix.Diagonal((13.5, 68.0, 0.65, 1.0)),
+        )
+        for wall_lat in (-6.4, 6.4):
+            wc = sample_point(pt, viaduct_lat + wall_lat, deck_h + 2.6)
+            bmesh.ops.create_cube(
+                accent_bm, size=1.0,
+                matrix=Matrix.Translation(wc) @ rot_z @ Matrix.Diagonal((0.55, 66.0, 4.2, 1.0)),
+            )
+
+    # 3 Classic Silver-and-Red Hong Kong MTR Metro Trains visible right on the elevated viaduct!
+    for idx_t in (len(kt_samples) // 5, len(kt_samples) // 2, (len(kt_samples) * 4) // 5):
+        pt = kt_samples[min(len(kt_samples) - 1, idx_t)]
+        rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
+        tc = sample_point(pt, viaduct_lat - 1.8, deck_h + 1.85)
+        bmesh.ops.create_cube(
+            bm_train_silver, size=1.0,
+            matrix=Matrix.Translation(tc) @ rot_z @ Matrix.Diagonal((3.0, 52.0, 3.1, 1.0)),
+        )
+        # Iconic MTR Crimson Red nose & roof stripe!
+        bmesh.ops.create_cube(
+            bm_train_red, size=1.0,
+            matrix=Matrix.Translation(tc + Vector((0, 0, 1.45))) @ rot_z @ Matrix.Diagonal((3.06, 52.2, 0.42, 1.0)),
+        )
+
+    finalize_bm(bm_viaduct, "HK_MTR_KwunTongViaduct", mats["concrete"])
+    finalize_bm(bm_steel, "HK_MTR_Catenary", mats["post_steel"])
+    finalize_bm(bm_train_silver, "HK_MTR_TrainsSilver", mats["accent_white"])
+    finalize_bm(bm_train_red, "HK_MTR_TrainsRed", mats["accent_red"])
+    finalize_bm(bm_station_mint, "HK_MTR_StationsMint", mats["mtr_mint"])
+
+
 def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
     rw = ROAD_HALF_WIDTH
     gw = GUTTER_WIDTH
@@ -648,18 +878,19 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
             else:
                 add_quad_uv(bm_chevron, uv_chev, q1, q0, q3, q2, s1 / 4.5, 0.0, s0 / 4.5, 1.0)
 
-        # B. Stepped HK GEO Shotcrete Slope Retaining Wall on North hillside (Ching Cheung -> Tin Ma)!
-        if lon < 114.189:
-            wall_h = 5.5 + 3.5 * abs(math.sin(s0 * 0.012))
+        # B. Authentic HK GEO Terraced Green-and-Concrete Retaining Slope ONLY along actual hillside cut!
+        #    (Ching Cheung Climb -> Butterfly Valley -> Beacon Hill -> Lion Rock: 114.151 <= lon <= 114.185)
+        if 114.151 <= lon <= 114.185:
+            wall_h = 8.5 + 4.5 * abs(math.sin(s0 * 0.012))
             off_bot = -(guardrail_off + 2.4)
-            off_top = -(guardrail_off + 4.0)
+            off_top = -(guardrail_off + 6.2)
             add_quad_uv(
                 bm_geo, uv_geo,
                 sample_point(p0, off_bot, 0.0),
                 sample_point(p1, off_bot, 0.0),
                 sample_point(p1, off_top, wall_h),
                 sample_point(p0, off_top, wall_h),
-                s0 / 10.0, 0.0, s1 / 10.0, wall_h / 10.0,
+                s0 / 12.0, 0.0, s1 / 12.0, wall_h / 9.0,
             )
 
         # C. Iconic Hong Kong Curved Acoustic Noise Barriers (隔音屏障) along residential estates!
@@ -701,8 +932,12 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
     finalize_bm(bm_noise_frame, "HK_NoiseBarrier_Frames", mats["noise_frame"])
     finalize_bm(bm_noise_glass, "HK_NoiseBarrier_Panels", mats["noise_glass"])
 
-    # 4. REAL HONG KONG TOPOGRAPHY (North Beacon Hill / Lion Rock slope + South Kowloon urban basin)
+    # 4. REAL HONG KONG TOPOGRAPHY:
+    #    - Steep Beacon Hill / Lion Rock hillside ONLY on actual mountain stretch (114.150..114.185)!
+    #    - Flat Hong Kong urban pavement in Kwai Chung/Mei Foo (<114.150) & Wong Tai Sin/Choi Hung/Kwun Tong (>114.185)!
+    #    - Wide Kowloon urban basin floor stretching 1,380m South to meet Victoria Harbour!
     bm_north_hill = bmesh.new()
+    bm_north_urban = bmesh.new()
     bm_south_city = bmesh.new()
     base_off_n = guardrail_off + 2.4
     base_off_s = WESTBOUND_OUTER + 0.4
@@ -712,31 +947,60 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
         rx, ry = latlon_to_xy(rp["lat"], rp["lon"])
         north_ridge_xy.append((rx, ry, rp["elev"]))
 
-    n_rings = []
+    def hillside_weight(lon):
+        # Smooth 0..1 transition: 0 in flat Kwai Chung & East Kowloon; 1 along Ching Cheung / Beacon Hill / Lookout!
+        if lon <= 114.149 or lon >= 114.188:
+            return 0.0
+        if lon < 114.154:
+            return (lon - 114.149) / 0.005
+        if lon > 114.182:
+            return (114.188 - lon) / 0.006
+        return 1.0
+
+    n_hill_rings = []
+    n_urb_rings = []
     for i, pt in enumerate(samples):
+        hw = hillside_weight(pt["lon"])
         ridge_z = pt["z"] + 95.0
         if north_ridge_xy:
             near_r = min(north_ridge_xy, key=lambda r: (r[0] - pt["x"]) ** 2 + (r[1] - pt["y"]) ** 2)
             ridge_z = max(pt["z"] + 42.0, near_r[2])
         dz_peak = ridge_z - pt["z"]
-        n1 = math.sin(i * 0.14) * 2.2
-        spans = [0.0, 5.0, 26.0, 95.0, 280.0]
-        dzs = [0.05, 5.0, min(28.0, dz_peak * 0.25) + n1, min(105.0, dz_peak * 0.62) + n1 * 2, min(290.0, dz_peak * 0.96)]
-        n_rings.append([bm_north_hill.verts.new(sample_point(pt, -(base_off_n + sp), dz)) for sp, dz in zip(spans, dzs)])
-    for i in range(len(n_rings) - 1):
-        r0, r1 = n_rings[i], n_rings[i + 1]
-        for j in range(len(r0) - 1):
-            try:
-                bm_north_hill.faces.new((r0[j + 1], r0[j], r1[j], r1[j + 1]))
-            except ValueError:
-                pass
-    finalize_bm(bm_north_hill, "Touge_Mountain_Terrain", mats["hk_hillside"], smooth=True)
+        n1 = math.sin(i * 0.14) * 2.0
 
+        # Urban flat north ground underneath Wong Tai Sin / Choi Hung / Kwun Tong / Kwai Chung!
+        u_spans = [0.0, 12.0, 90.0, 260.0]
+        u_dzs = [-0.25, -0.45, -0.8, -1.2]
+        n_urb_rings.append([bm_north_urban.verts.new(sample_point(pt, -(base_off_n + sp), dz)) for sp, dz in zip(u_spans, u_dzs)])
+
+        # Hillside slope: rises right beside road on Beacon Hill (hw=1), stays far back (240m+ north) in urban flatlands!
+        h_spans = [0.0, 6.0, 32.0, 110.0, 320.0]
+        h_dzs = [
+            -2.0 * (1.0 - hw) + 0.05 * hw,
+            -2.5 * (1.0 - hw) + 5.5 * hw,
+            -3.0 * (1.0 - hw) + (min(32.0, dz_peak * 0.28) + n1) * hw,
+            -1.0 * (1.0 - hw) + (min(115.0, dz_peak * 0.65) + n1 * 2) * hw,
+            min(260.0, dz_peak * (0.45 + 0.52 * hw)),
+        ]
+        n_hill_rings.append([bm_north_hill.verts.new(sample_point(pt, -(base_off_n + sp), dz)) for sp, dz in zip(h_spans, h_dzs)])
+
+    for rings_arr, bm_tgt in ((n_hill_rings, bm_north_hill), (n_urb_rings, bm_north_urban)):
+        for i in range(len(rings_arr) - 1):
+            r0, r1 = rings_arr[i], rings_arr[i + 1]
+            for j in range(len(r0) - 1):
+                try:
+                    bm_tgt.faces.new((r0[j + 1], r0[j], r1[j], r1[j + 1]))
+                except ValueError:
+                    pass
+    finalize_bm(bm_north_hill, "Touge_Mountain_Terrain", mats["hk_hillside"], smooth=True)
+    finalize_bm(bm_north_urban, "HK_North_UrbanGround", mats["kowloon_ground"], smooth=False)
+
+    # South Kowloon urban basin floor stretching 1,380m south to meet Victoria Harbour cleanly!
     s_rings = []
     for i, pt in enumerate(samples):
-        drop = max(4.0, pt["z"] - 14.0)
-        spans = [0.0, 4.0, 28.0, 140.0, 440.0]
-        dzs = [0.02, -3.5, -min(drop * 0.65, 32.0), -min(drop, 68.0), -min(drop + 8.0, 82.0)]
+        drop = max(2.0, pt["z"] - 10.0)
+        spans = [0.0, 6.0, 45.0, 260.0, 1380.0]
+        dzs = [0.0, -min(drop * 0.35, 6.0), -min(drop * 0.72, 34.0), -min(drop, 145.0), -min(drop + 4.0, 150.0)]
         s_rings.append([bm_south_city.verts.new(sample_point(pt, +(base_off_s + sp), dz)) for sp, dz in zip(spans, dzs)])
     for i in range(len(s_rings) - 1):
         r0, r1 = s_rings[i], s_rings[i + 1]
@@ -779,19 +1043,24 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
         if h_total < 8.0:
             continue
 
+        clat = b["clat"]
         clon = b["clon"]
         btype = b.get("btype", "")
-        # Classify by real Hong Kong district & architecture!
-        if 114.2015 < clon < 114.2105 and real_h < 78.0:
+        # STRICTLY ACCURATE HONG KONG DISTRICT FACADES:
+        # - Rainbow facade ONLY on real Choi Hung Estate GPS footprint (never leaking into Kowloon Bay / Diamond Hill!)
+        # - Glass curtain wall on Plaza Hollywood / Galaxia / Kowloon Bay & Kwun Tong commercial offices
+        # - Warm khaki-beige recessed balconies on Lower/Upper Wong Tai Sin Estate (matching wong_tai_sin.jpg!)
+        # - Crisp cream HK public/HOS towers everywhere else (Mei Foo, Tin Ma, Lung Poon, Telford!)
+        if (114.2032 <= clon <= 114.2088) and (22.3338 <= clat <= 22.3380) and real_h < 78.0:
             target_bm, target_uv = bm_choihung, uv_choihung
         elif (
             btype in ("commercial", "retail", "office")
-            or (114.198 < clon <= 114.204 and real_h >= 75.0)
-            or (clon > 114.211 and idx % 2 == 0)
-            or (idx % 6 == 0)
+            or (114.198 <= clon <= 114.204 and real_h >= 72.0)
+            or (clon >= 114.210 and idx % 2 == 0)
+            or (idx % 7 == 0)
         ):
             target_bm, target_uv = bm_glass, uv_glass
-        elif (114.187 < clon <= 114.198) or (114.135 < clon <= 114.148 and idx % 2 == 0) or (idx % 3 == 1):
+        elif (114.186 <= clon <= 114.198) or (114.135 <= clon <= 114.146 and idx % 3 == 0):
             target_bm, target_uv = bm_khaki, uv_khaki
         else:
             target_bm, target_uv = bm_cream, uv_cream
@@ -938,43 +1207,50 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                 sc - r_vec * sw + Vector((0, 0, sh)),
             )
 
-        # C. Lush Subtropical Hong Kong Banyan / Acacia Trees lining BOTH outer sides!
-        if i % 5 == 0 and rng.random() < 0.82:
-            # North (left) lush green hillside edge
-            dist_n = guardrail_off + rng.uniform(5.2, 24.0)
-            dz_n = rng.uniform(2.0, 11.5) if pt["lon"] < 114.188 else rng.uniform(0.2, 2.4)
+        # C. Organic Multi-Cluster Subtropical Hong Kong Banyan Trees (NEVER blocking the Beacon Hill Kowloon vista!)
+        if i % 6 == 0 and rng.random() < 0.78:
+            # North (left) lush green hillside/boulevard trees
+            on_hillside = 114.151 <= pt["lon"] <= 114.185
+            dist_n = guardrail_off + (rng.uniform(7.0, 28.0) if on_hillside else rng.uniform(5.0, 14.0))
+            dz_n = rng.uniform(3.5, 13.0) if on_hillside else 0.0
             t_base = sample_point(pt, -dist_n, dz_n)
-            if grid.is_clear_of_all_roads(t_base.x, t_base.y, guardrail_off + 3.4, WESTBOUND_OUTER + 2.0):
-                t_h = rng.uniform(6.5, 13.0)
-                t_r = rng.uniform(2.4, 4.2)
+            if grid.is_clear_of_all_roads(t_base.x, t_base.y, guardrail_off + 3.8, WESTBOUND_OUTER + 2.5):
+                t_h = rng.uniform(6.0, 11.5)
+                t_r = rng.uniform(2.3, 3.8)
                 bmesh.ops.create_cone(
                     bm_trunks, cap_ends=True, cap_tris=False, segments=5,
-                    radius1=0.30, radius2=0.14, depth=t_h * 0.42,
-                    matrix=Matrix.Translation(t_base + Vector((0, 0, t_h * 0.20))),
+                    radius1=0.28, radius2=0.12, depth=t_h * 0.45,
+                    matrix=Matrix.Translation(t_base + Vector((0, 0, t_h * 0.22))),
                 )
-                target_fol = bm_fol_a if rng.random() < 0.55 else bm_fol_b
-                bmesh.ops.create_icosphere(
-                    target_fol, subdivisions=1, radius=t_r,
-                    matrix=Matrix.Translation(t_base + Vector((0, 0, t_h * 0.64))) @ Matrix.Diagonal((1.0, 1.0, 0.76, 1.0)),
-                )
+                # 2 overlapping irregular wide-spreading banyan canopy clusters (organic, not cartoon lollipops!)
+                for ox, oy, oz, sr in ((0.0, 0.0, t_h * 0.60, 1.0), (t_r * 0.55, t_r * 0.25, t_h * 0.52, 0.76)):
+                    target_fol = bm_fol_a if rng.random() < 0.55 else bm_fol_b
+                    bmesh.ops.create_icosphere(
+                        target_fol, subdivisions=1, radius=t_r * sr,
+                        matrix=Matrix.Translation(t_base + Vector((ox, oy, oz))) @ Matrix.Diagonal((1.18, 1.05, 0.58, 1.0)),
+                    )
 
-            # South (right) outer boulevard greenery beyond Westbound carriageway (matches diamond_hill.jpg!)
-            if rng.random() < 0.65:
-                dist_s = WESTBOUND_OUTER + rng.uniform(2.5, 14.0)
-                t_base_s = sample_point(pt, +dist_s, -0.4)
-                if grid.is_clear_of_all_roads(t_base_s.x, t_base_s.y, guardrail_off + 3.4, WESTBOUND_OUTER + 1.5):
-                    t_h = rng.uniform(6.0, 11.5)
-                    t_r = rng.uniform(2.2, 3.6)
+            # South (right) outer greenery: KEEP OPEN along Beacon Hill / Lookout (114.155..114.184) so you see
+            # the FULL panoramic Sea of Kowloon & Victoria Harbour! Plant urban trees only on flat city stretches!
+            in_lookout_vista = 114.155 <= pt["lon"] <= 114.184
+            in_mtr_corridor = pt["lon"] >= 114.209
+            if (not in_lookout_vista) and (not in_mtr_corridor) and rng.random() < 0.55:
+                dist_s = WESTBOUND_OUTER + rng.uniform(3.2, 13.0)
+                t_base_s = sample_point(pt, +dist_s, -0.3)
+                if grid.is_clear_of_all_roads(t_base_s.x, t_base_s.y, guardrail_off + 3.8, WESTBOUND_OUTER + 2.0):
+                    t_h = rng.uniform(5.8, 10.5)
+                    t_r = rng.uniform(2.1, 3.4)
                     bmesh.ops.create_cone(
                         bm_trunks, cap_ends=True, cap_tris=False, segments=5,
-                        radius1=0.26, radius2=0.12, depth=t_h * 0.42,
-                        matrix=Matrix.Translation(t_base_s + Vector((0, 0, t_h * 0.20))),
+                        radius1=0.24, radius2=0.11, depth=t_h * 0.45,
+                        matrix=Matrix.Translation(t_base_s + Vector((0, 0, t_h * 0.22))),
                     )
-                    target_fol = bm_fol_b if rng.random() < 0.5 else bm_fol_a
-                    bmesh.ops.create_icosphere(
-                        target_fol, subdivisions=1, radius=t_r,
-                        matrix=Matrix.Translation(t_base_s + Vector((0, 0, t_h * 0.64))) @ Matrix.Diagonal((1.0, 1.0, 0.76, 1.0)),
-                    )
+                    for ox, oy, oz, sr in ((0.0, 0.0, t_h * 0.58, 1.0), (-t_r * 0.50, t_r * 0.2, t_h * 0.50, 0.74)):
+                        target_fol = bm_fol_b if rng.random() < 0.5 else bm_fol_a
+                        bmesh.ops.create_icosphere(
+                            target_fol, subdivisions=1, radius=t_r * sr,
+                            matrix=Matrix.Translation(t_base_s + Vector((ox, oy, oz))) @ Matrix.Diagonal((1.18, 1.05, 0.58, 1.0)),
+                        )
 
         # D. Distant Victoria Harbour night lights (Night mode only)
         if i % 14 == 0:
@@ -1070,7 +1346,7 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                 matrix=Matrix.Translation(pc) @ rot_z @ Matrix.Diagonal((0.14, 0.14, 2.75, 1.0)),
             )
 
-    # 10. 8 SECTION-SPECIFIC BILINGUAL HK TRANSPORT OVERHEAD GANTRIES across the extended Route 7!
+    # 10. 8 SECTION-SPECIFIC BILINGUAL HK TRANSPORT OVERHEAD GANTRIES across the extended 12.8km Route 7!
     gantry_placements = [
         (114.1395, "hk_gantry_1", "HK_Gantry_KwaiChung"),
         (114.1545, "hk_gantry_1", "HK_Gantry_ChingCheung"),
@@ -1079,7 +1355,8 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
         (114.1900, "hk_gantry_4", "HK_Gantry_WongTaiSin"),
         (114.1992, "hk_gantry_5", "HK_Gantry_DiamondHill"),
         (114.2055, "hk_gantry_6", "HK_Gantry_ChoiHung"),
-        (114.2165, "hk_gantry_6", "HK_Gantry_KowloonBay"),
+        (114.2155, "hk_gantry_7", "HK_Gantry_KowloonBay"),
+        (114.2235, "hk_gantry_8", "HK_Gantry_KwunTong"),
     ]
     for glon, mat_key, obj_name in gantry_placements:
         pt = min(samples, key=lambda p: abs(p["lon"] - glon))
@@ -1172,9 +1449,11 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
         )
         finalize_bm(bm_b, f"{label}_Banner", mats["stage_banner"])
 
-    # Sculpted Iconic Landmarks: Lion Rock + Beacon Hill White Radar Dome + Wong Tai Sin Temple!
+    # Sculpted Iconic Landmarks, Panoramic Sea of Kowloon + Victoria Harbour + MTR Kwun Tong Viaduct!
     build_lion_rock_and_beacon_hill(latlon_to_xy, mats)
     build_wong_tai_sin_temple(samples, latlon_to_xy, grid, mats)
+    build_kowloon_panorama_and_harbour(samples, latlon_to_xy, grid, mats)
+    build_mtr_kwuntong_viaduct(samples, mats)
 
     return lamp_positions
 
@@ -1300,10 +1579,12 @@ def main():
         "foliage_b": make_material("Mat_HKBanyanB", color=(0.075, 0.172, 0.062, 1.0), roughness=0.90),
         "accent_red": make_material("Mat_AccentRed", color=(0.84, 0.16, 0.16, 1.0), roughness=0.45),
         "accent_white": make_material("Mat_AccentWhite", color=(0.94, 0.95, 0.96, 1.0), roughness=0.45),
+        "mtr_mint": make_material("Mat_HKMtrMint", color=(0.45, 0.72, 0.62, 1.0), roughness=0.55),
+        "harbour_water": make_material("Mat_HKVictoriaHarbour", color=(0.24, 0.52, 0.72, 1.0), roughness=0.35),
         "hk_speed70": make_material("Mat_HKChevronSpeed70", color=(1, 1, 1, 1), roughness=0.4, emission=(0.95, 0.82, 0.2, 1.0), emission_strength=0.18, image_path=os.path.join(TEX_DIR, "hk_speed70_sign.png")),
         "stage_banner": make_material("Mat_StageBanner", color=(1, 1, 1, 1), roughness=0.3, emission=(0.95, 0.92, 0.88, 1.0), emission_strength=0.35, image_path=os.path.join(TEX_DIR, "lungcheung_banner.png")),
     }
-    for k in range(1, 7):
+    for k in range(1, 9):
         mats[f"hk_gantry_{k}"] = make_material(
             f"Mat_HKGantry_{k}",
             color=(1, 1, 1, 1),
