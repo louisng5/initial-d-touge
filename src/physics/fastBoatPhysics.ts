@@ -359,16 +359,28 @@ export class FastBoatDriftCar {
     );
 
     const isPro = this.assistMode === 'sim';
-    // Steeper speed curve: noticeably stronger turning in 35-65 km/h hairpins (1.57-1.98 rad/s),
-    // while keeping 95-120 km/h sweepers weighty & balanced with movement direction!
+    // Steep speed-sensitive turn-rate curve:
+    // - Higher turning authority at low hairpin speeds (30-55 km/h)
+    // - Significantly lower, calmer turning authority at high speeds (90-130+ km/h)
     const lowSpeedRamp = clamp(speed / 2.6, 0, 1);
-    const baseTurnRate = 2.86 / (1.0 + Math.pow(speed / 16.5, 1.85));
-    // Trail-braking (S) & Handbrake (Space) pitch the bow crisply around tight hairpins!
-    const hbTurnMult = 1.0 + handbrake * 0.78 + brake * 0.32 + this.clutchKickBoost * 0.28;
+    const baseTurnRate = 3.55 / (1.0 + Math.pow(speed / 14.2, 2.45));
+
+    // Drift-state steep speed scaling:
+    // During drift, low speed gets extra hairpin rotation while high speed gets progressively calmer yaw!
+    const driftIntensity = clamp((absBeta - 0.08) / 0.30, 0, 1);
+    const highSpeedFrac = clamp((speed - 14.0) / 14.0, 0, 1); // 0 below ~50 km/h -> 1 above ~100 km/h
+    const lowSpeedFrac = 1.0 - highSpeedFrac;
+    const driftSpeedMult = 1.0 + driftIntensity * (lowSpeedFrac * 0.24 - highSpeedFrac * 0.28);
+
+    // Trail-braking (S) & Handbrake (Space) turn-in bonus also tapers steeply from low -> high speed
+    const hbSpeedScale = 0.40 + 0.78 * lowSpeedFrac;
+    const hbTurnMult =
+      1.0 + (handbrake * 0.80 + brake * 0.34 + this.clutchKickBoost * 0.30) * hbSpeedScale;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
 
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
-    const targetYawRate = -this.steerInputFiltered * baseTurnRate * hbTurnMult * lowSpeedRamp * reverseSign;
+    const targetYawRate =
+      -this.steerInputFiltered * baseTurnRate * driftSpeedMult * hbTurnMult * lowSpeedRamp * reverseSign;
 
     // Boat-like rotational inertia: responsive turn-in, crisp settling to 0 when you let go of A/D!
     const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? 8.6 : 10.4) : 14.0;

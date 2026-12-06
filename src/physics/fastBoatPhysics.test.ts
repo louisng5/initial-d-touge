@@ -37,7 +37,7 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
       endDriftDeg: +car.driftAngleDeg.toFixed(1),
     });
 
-    expect(rightTurnYaw).toBeLessThan(-0.05);
+    expect(rightTurnYaw).toBeLessThan(-0.03);
     expect(settledYawRateDeg).toBeLessThan(2.5);
     expect(Math.abs(car.driftAngleDeg)).toBeLessThan(3.0);
   });
@@ -302,5 +302,36 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(velTurnDeg).toBeGreaterThan(8.5);
     expect(velTurnDeg / headingTurnDeg).toBeGreaterThan(0.55);
     expect(peakDrift).toBeLessThan(18.0);
+  });
+
+  it('has a steep speed-turn curve during drift: much higher turn rate at low speed (~42 km/h) and much lower at high speed (~105 km/h)', () => {
+    const track = loadAkinaTrack();
+    const p = track.sampleAtS(40);
+    const yaw0 = -Math.atan2(p.fx, -p.fz);
+    // Construct a 20° right-drifting state at low speed (42 km/h) vs high speed (105 km/h)
+    const driftRad = (20 * Math.PI) / 180;
+    const measureDriftYawRate = (speedMs: number) => {
+      const car = new FastBoatDriftCar(track);
+      const yawDrifted = yaw0 - driftRad; // nose pitched 20° right of velocity!
+      car.setWorldPose(p.centerX, p.elevationY, p.centerZ, yawDrifted, p.fx * speedMs, p.fz * speedMs);
+      for (let i = 0; i < 18; i++) {
+        car.update(1 / 60, { throttle: 0.7, brake: 0, steer: 1, handbrake: 0, clutch: 0 });
+      }
+      return Math.abs((car.yawRate * 180) / Math.PI);
+    };
+
+    const lowSpeedDriftYaw = measureDriftYawRate(11.7);  // ~42 km/h
+    const highSpeedDriftYaw = measureDriftYawRate(29.2); // ~105 km/h
+
+    console.log('[STEEP DRIFT CURVE]', {
+      lowSpeedDriftYawDegS: +lowSpeedDriftYaw.toFixed(1),
+      highSpeedDriftYawDegS: +highSpeedDriftYaw.toFixed(1),
+      ratio: +(lowSpeedDriftYaw / Math.max(1, highSpeedDriftYaw)).toFixed(2),
+    });
+
+    // Low-speed hairpin drift should turn > 3.5x faster than high-speed drift!
+    expect(lowSpeedDriftYaw).toBeGreaterThan(105);
+    expect(highSpeedDriftYaw).toBeLessThan(35);
+    expect(lowSpeedDriftYaw / highSpeedDriftYaw).toBeGreaterThan(3.5);
   });
 });
