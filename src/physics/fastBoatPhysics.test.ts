@@ -347,4 +347,30 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(topSpeedYaw).toBeGreaterThan(30);
     expect(topSpeedYaw).toBeLessThan(48);
   });
+
+  it('launches dramatically airborne with 3D tumble on high-speed wall smash and self-rights cleanly on landing', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    const p = track.sampleAtS(180);
+    const roadYaw = -Math.atan2(p.fx, -p.fz);
+    // Ram into right guardrail at ~85 km/h at a 45-degree angle!
+    const spd = 24.0;
+    const vx = (p.fx * 0.707 + p.rx * 0.707) * spd;
+    const vz = (p.fz * 0.707 + p.rz * 0.707) * spd;
+    car.setWorldPose(p.centerX + p.rx * 2.5, p.elevationY, p.centerZ + p.rz * 2.5, roadYaw - 0.78, vx, vz);
+
+    let peakAirHeight = 0;
+    let peakCrashRoll = 0;
+    for (let i = 0; i < 240; i++) {
+      car.update(1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      peakAirHeight = Math.max(peakAirHeight, car.airHeight);
+      peakCrashRoll = Math.max(peakCrashRoll, Math.abs(car.crashRoll));
+    }
+
+    expect(peakAirHeight).toBeGreaterThan(1.2);
+    expect(peakCrashRoll).toBeGreaterThan(0.6);
+    // After 3 seconds total, car should have landed and self-righted cleanly!
+    expect(car.airHeight).toBeLessThan(0.2);
+    expect(Math.abs(car.crashRoll)).toBeLessThan(0.25);
+  });
 });

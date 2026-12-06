@@ -207,7 +207,8 @@ export class TougeHUD {
     headlightsOn: boolean,
     actors?: ActorsHudSnapshot,
     fps?: number,
-    isNight = false
+    isNight = false,
+    isCrashAirborne = false
   ) {
     this.frameCounter++;
 
@@ -249,7 +250,13 @@ export class TougeHUD {
       }
     }
     if (this.collisionBadgeEl) {
-      this.collisionBadgeEl.classList.toggle('visible', Boolean(actors?.collisionFlash));
+      const showCrash = isCrashAirborne || Boolean(actors?.collisionFlash);
+      this.collisionBadgeEl.classList.toggle('visible', showCrash);
+      if (isCrashAirborne) {
+        this.collisionBadgeEl.textContent = 'CRASH AIRBORNE! 炒車飛起!';
+      } else if (actors?.collisionFlash) {
+        this.collisionBadgeEl.textContent = 'IMPACT • 車身碰撞!';
+      }
     }
 
     // 1v1 Battle Live Gap & Progress Bar

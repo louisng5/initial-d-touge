@@ -253,7 +253,25 @@ def build_real_spline(real_data):
 
     xs = smooth_arr(smooth_arr([p["x"] for p in resampled], 6), 5)
     ys = smooth_arr(smooth_arr([p["y"] for p in resampled], 6), 5)
-    zs = smooth_arr(smooth_arr([p["z"] for p in resampled], 14), 10)
+    zs = smooth_arr(smooth_arr([p["z"] for p in resampled], 18), 14)
+
+    # Enforce realistic Hong Kong expressway maximum gradient (<= 7.5%) across SRTM viaduct dips
+    # (e.g. Butterfly Valley bridge where raw SRTM measures valley floor instead of bridge deck!)
+    max_step_dz = ds * 0.075
+    for _pass in range(18):
+        for i in range(1, len(zs)):
+            diff = zs[i] - zs[i - 1]
+            if diff > max_step_dz:
+                zs[i] = zs[i - 1] + max_step_dz
+            elif diff < -max_step_dz:
+                zs[i] = zs[i - 1] - max_step_dz
+        for i in range(len(zs) - 2, -1, -1):
+            diff = zs[i] - zs[i + 1]
+            if diff > max_step_dz:
+                zs[i] = zs[i + 1] + max_step_dz
+            elif diff < -max_step_dz:
+                zs[i] = zs[i + 1] - max_step_dz
+    zs = smooth_arr(zs, 8)
 
     samples = []
     cur_s = 0.0
@@ -272,7 +290,8 @@ def build_real_spline(real_data):
         rx = fy
         ry = -fx
         heading = math.atan2(fx, fy)
-        grade = max(-0.085, min(0.085, dz / seg_d))
+        # Exact true slope from final elevation profile (matches 3D road geometry 1:1!)
+        grade = dz / seg_d
         samples.append({
             "s": cur_s,
             "x": xs[i],

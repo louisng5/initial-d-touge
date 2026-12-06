@@ -19,6 +19,19 @@
         </div>
         <div class="map-switcher" id="hud-map-switcher"></div>
         <div class="mode-switcher" id="hud-mode-switcher"></div>
+        <div class="npc-picker" id="hud-npc-picker">
+          <span class="npc-lbl">NPC 車量</span>
+          <button class="npc-chip active" data-npc="auto">預設</button>
+          <button class="npc-chip" data-npc="0">0</button>
+          <button class="npc-chip" data-npc="10">10</button>
+          <button class="npc-chip" data-npc="25">25</button>
+          <button class="npc-chip" data-npc="40">40</button>
+          <button class="npc-chip" data-npc="60">60</button>
+          <button class="npc-chip" data-npc="80">80</button>
+          <button class="npc-chip step" id="btn-npc-minus" title="減少 5 架 NPC">−</button>
+          <button class="npc-chip step" id="btn-npc-plus" title="增加 5 架 NPC">+</button>
+          <strong class="npc-live" id="hud-npc-count">0架</strong>
+        </div>
       </div>
 
       <div class="timing-card">
@@ -192,6 +205,16 @@
         </div>
 
         <div class="mode-select-grid" id="start-mode-grid"></div>
+        <div class="start-npc-bar" id="start-npc-bar">
+          <span>NPC 交通車數量：</span>
+          <button class="npc-chip active" data-npc="auto">模式預設</button>
+          <button class="npc-chip" data-npc="0">0 架</button>
+          <button class="npc-chip" data-npc="10">10 架</button>
+          <button class="npc-chip" data-npc="25">25 架</button>
+          <button class="npc-chip" data-npc="40">40 架</button>
+          <button class="npc-chip" data-npc="60">60 架</button>
+          <button class="npc-chip" data-npc="80">80 架</button>
+        </div>
         <div class="stage-select-grid" id="start-map-grid"></div>
 
         <button id="btn-start" class="start-btn" disabled>正在載入 Blender 3D 模型...</button>

@@ -31,6 +31,12 @@ async function bootstrap() {
   const btnSound = document.getElementById('btn-sound') as HTMLButtonElement;
   const hudMapSwitcher = document.getElementById('hud-map-switcher')!;
   const hudModeSwitcher = document.getElementById('hud-mode-switcher')!;
+  const hudNpcCountEl = document.getElementById('hud-npc-count')!;
+  const npcPresetButtons = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('#hud-npc-picker .npc-chip[data-npc], #start-npc-bar .npc-chip[data-npc]')
+  );
+  const btnNpcMinus = document.getElementById('btn-npc-minus') as HTMLButtonElement | null;
+  const btnNpcPlus = document.getElementById('btn-npc-plus') as HTMLButtonElement | null;
   const startModeGrid = document.getElementById('start-mode-grid')!;
   const startMapGrid = document.getElementById('start-map-grid')!;
 
@@ -156,7 +162,43 @@ async function bootstrap() {
     const modeCfg = getModeConfig(currentModeId);
     btnHairpins.textContent = cfg.jumpLabel;
     btnStart.textContent = `START ${cfg.shortLabel} • ${modeCfg.nameZh}`;
+    syncNpcSelectorUI();
   }
+
+  function syncNpcSelectorUI() {
+    const activeKey = actors.customNpcCount === null ? 'auto' : String(actors.customNpcCount);
+    for (const b of npcPresetButtons) {
+      b.classList.toggle('active', b.dataset.npc === activeKey);
+    }
+    hudNpcCountEl.textContent = `${actors.npcs.length}架`;
+  }
+
+  function applyNpcCountChoice(count: number | null) {
+    actors.setCustomNpcCount(count, car.trackProj.s);
+    actorsRenderer.syncConfiguration(actors);
+    actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
+    actorsRenderer.update(actors, car.x, car.z, performance.now() * 0.001);
+    syncNpcSelectorUI();
+  }
+
+  for (const btn of npcPresetButtons) {
+    btn.addEventListener('click', () => {
+      const val = btn.dataset.npc;
+      if (val === 'auto') applyNpcCountChoice(null);
+      else if (val !== undefined) applyNpcCountChoice(Number(val));
+      btn.blur();
+    });
+  }
+  btnNpcMinus?.addEventListener('click', () => {
+    const cur = actors.customNpcCount ?? actors.npcs.length;
+    applyNpcCountChoice(Math.max(0, cur - 5));
+    btnNpcMinus.blur();
+  });
+  btnNpcPlus?.addEventListener('click', () => {
+    const cur = actors.customNpcCount ?? actors.npcs.length;
+    applyNpcCountChoice(Math.min(80, cur + 5));
+    btnNpcPlus.blur();
+  });
 
   function applyHighwaySpec() {
     const modeCfg = getModeConfig(currentModeId);
@@ -414,7 +456,17 @@ async function bootstrap() {
 
     actorsRenderer.update(actors, car.x, car.z, now * 0.001);
     sceneMgr.update(dt, car, controls.brake);
-    vfx.update(dt, car.wheels, car.yaw, car.backfirePulse, sceneMgr.getExhaustWorldPosition());
+    vfx.update(
+      dt,
+      car.wheels,
+      car.yaw,
+      car.backfirePulse,
+      sceneMgr.getExhaustWorldPosition(),
+      car.sparkPulse,
+      car.x,
+      car.y,
+      car.z
+    );
 
     if (started && !switchingMap) {
       sound.update(dt, tel, controls.throttle);
@@ -428,7 +480,8 @@ async function bootstrap() {
       sceneMgr.headlightsOn,
       actorsSnap,
       currentFps,
-      sceneMgr.timeOfDay === 'night'
+      sceneMgr.timeOfDay === 'night',
+      car.isAirborne || car.crashSeverity > 0.35
     );
     if (tuningPanel.visible) {
       tuningPanel.drawCurve(tel.speedKmh, tel.isDrifting);

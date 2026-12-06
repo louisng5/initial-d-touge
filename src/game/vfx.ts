@@ -15,11 +15,24 @@ interface SmokeParticle {
   opacity: number;
 }
 
+interface SparkParticle {
+  alive: boolean;
+  age: number;
+  maxAge: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
 /**
- * Drift VFX system:
+ * Drift & Crash VFX system:
  * - Volumetric pooled tire smoke clouds scaled by real Pacejka slip & tire heat
- * - Persistent dark rubber skid marks laid cleanly onto the Akina tarmac
+ * - Persistent dark rubber skid marks laid cleanly onto the tarmac
  * - High-RPM exhaust backfire flame flash
+ * - Bright orange-gold metallic crash sparks bursting on guardrail / car collisions!
  */
 export class DriftVFX {
   private scene: THREE.Scene;
@@ -33,6 +46,14 @@ export class DriftVFX {
   private activeSmokeCount = 0;
   private smokeDirty = false;
   private dummy = new THREE.Object3D();
+
+  // Metallic crash spark pool (zero GPU upload when idle!)
+  private readonly maxSparks = 90;
+  private sparkPool: SparkParticle[] = [];
+  private sparkMesh: THREE.InstancedMesh;
+  private sparkCursor = 0;
+  private activeSparkCount = 0;
+  private sparkDirty = false;
 
   // Persistent skid mark quads ring buffer
   private readonly maxSkidQuads = 1200;
@@ -117,6 +138,27 @@ export class DriftVFX {
     this.flameMesh = new THREE.Mesh(flameGeo, flameMat);
     this.flameMesh.visible = false;
     this.scene.add(this.flameMesh);
+
+    // 4. Metallic Crash Sparks (InstancedMesh streaks, idle-skipped for max FPS!)
+    const sparkGeo = new THREE.BoxGeometry(0.055, 0.055, 0.42);
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffb830,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.sparkMesh = new THREE.InstancedMesh(sparkGeo, sparkMat, this.maxSparks);
+    this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparkMesh.frustumCulled = false;
+    this.dummy.position.set(0, -999, 0);
+    this.dummy.scale.setScalar(0.001);
+    this.dummy.updateMatrix();
+    for (let i = 0; i < this.maxSparks; i++) {
+      this.sparkPool.push({ alive: false, age: 0, maxAge: 0.4, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0 });
+      this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+    }
+    this.scene.add(this.sparkMesh);
   }
 
   public clearSkidMarks() {
@@ -142,7 +184,11 @@ export class DriftVFX {
     wheels: WheelState[],
     carYaw: number,
     backfirePulse: number,
-    exhaustWorldPos: THREE.Vector3 | null
+    exhaustWorldPos: THREE.Vector3 | null,
+    sparkPulse = 0,
+    carX = 0,
+    carY = 0,
+    carZ = 0
   ) {
     // 1. Spawn tire smoke & rubber skid marks for each skidding tire
     this.smokeSpawnAccum += dt;
@@ -241,6 +287,60 @@ export class DriftVFX {
       this.flameMesh.scale.set(s, s, s * (0.9 + Math.random() * 0.5));
     } else {
       this.flameMesh.visible = false;
+    }
+
+    // 3. Metallic Crash Sparks burst on wall/car collisions!
+    if (sparkPulse > 0.18) {
+      const toSpawn = Math.min(10, Math.ceil(sparkPulse * 9));
+      for (let s = 0; s < toSpawn; s++) {
+        const sp = this.sparkPool[this.sparkCursor];
+        this.sparkCursor = (this.sparkCursor + 1) % this.maxSparks;
+        if (!sp.alive) this.activeSparkCount++;
+        sp.alive = true;
+        sp.age = 0;
+        sp.maxAge = 0.28 + Math.random() * 0.36;
+        sp.x = carX + (Math.random() - 0.5) * 1.4;
+        sp.y = carY + 0.45 + Math.random() * 0.7;
+        sp.z = carZ + (Math.random() - 0.5) * 2.2;
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 4.5 + Math.random() * 11.5;
+        sp.vx = Math.cos(ang) * spd;
+        sp.vy = 2.8 + Math.random() * 7.5;
+        sp.vz = Math.sin(ang) * spd;
+        this.sparkDirty = true;
+      }
+    }
+
+    if (this.activeSparkCount > 0 || this.sparkDirty) {
+      let aliveNow = 0;
+      for (let i = 0; i < this.maxSparks; i++) {
+        const sp = this.sparkPool[i];
+        if (!sp.alive) continue;
+        sp.age += dt;
+        if (sp.age >= sp.maxAge) {
+          sp.alive = false;
+          this.dummy.position.set(0, -999, 0);
+          this.dummy.scale.setScalar(0.001);
+          this.dummy.updateMatrix();
+          this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+          continue;
+        }
+        aliveNow++;
+        sp.vy -= 18.0 * dt;
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.z += sp.vz * dt;
+        const life = sp.age / sp.maxAge;
+        const sc = Math.max(0.15, 1.15 - life * 0.9);
+        this.dummy.position.set(sp.x, sp.y, sp.z);
+        this.dummy.rotation.set(0, Math.atan2(sp.vx, sp.vz), 0);
+        this.dummy.scale.set(sc, sc, sc * 1.5);
+        this.dummy.updateMatrix();
+        this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+      }
+      this.activeSparkCount = aliveNow;
+      this.sparkMesh.instanceMatrix.needsUpdate = true;
+      this.sparkDirty = aliveNow > 0;
     }
   }
 

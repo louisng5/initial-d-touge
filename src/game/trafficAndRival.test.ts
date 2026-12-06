@@ -195,5 +195,13 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
       actors.update(1 / 60, player, true);
     }
     expect(Number.isFinite(player.x) && Number.isFinite(player.y) && Number.isFinite(player.z)).toBe(true);
+
+    // Custom live NPC traffic count selector (0 -> 60 -> auto default!)
+    actors.setCustomNpcCount(0, player.trackProj.s);
+    expect(actors.npcs.length).toBe(0);
+    actors.setCustomNpcCount(60, player.trackProj.s);
+    expect(actors.npcs.length).toBe(60);
+    actors.setCustomNpcCount(null, player.trackProj.s);
+    expect(actors.npcs.length).toBe(38);
   });
 });

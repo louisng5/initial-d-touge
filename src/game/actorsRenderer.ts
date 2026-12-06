@@ -19,14 +19,233 @@ interface NpcRig {
 }
 
 /**
- * High-FPS 3D Renderer for JDM Rivals, Japanese Expressways Trucks/Vans, and Hong Kong Red Taxis /
- * Minibuses / KMB Double-Decker Buses!
+ * Helper: Build a sculpted 3D car body or greenhouse by extruding a 2D side-profile (Z, Y)
+ * symmetrically across vehicle width X, with crisp chamfers for realistic automotive silhouettes!
+ * Coordinate convention: -Z = front nose, +Z = rear tail, +Y = up.
+ */
+function makeProfileGeo(pointsZY: [number, number][], width: number, bevel = 0.05): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  // Shape coordinates: shape.x = Z (front negative -> rear positive), shape.y = Y (height)
+  shape.moveTo(pointsZY[0][0], pointsZY[0][1]);
+  for (let i = 1; i < pointsZY.length; i++) {
+    shape.lineTo(pointsZY[i][0], pointsZY[i][1]);
+  }
+  shape.closePath();
+
+  const innerW = Math.max(0.1, width - bevel * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: innerW,
+    bevelEnabled: bevel > 0.002,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.85,
+    bevelSegments: 2,
+    curveSegments: 4,
+  });
+  // Center along Z-extrusion axis, then rotate +90° around Y so:
+  // old +X (profile Z) -> -Z, wait: rotateY(-PI/2) maps (x, y, z) -> (-z, y, x)!
+  // Let's verify: rotateY(-PI/2): x' = -z (width!), y' = y (height!), z' = x (profile Z!)
+  geo.translate(0, 0, -innerW * 0.5);
+  geo.rotateY(-Math.PI / 2);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Crisp 5-spoke silver metallic alloy rim texture for cylinder wheel caps (zero extra meshes!). */
+function makeAlloyWheelTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  // Dark tire sidewall outer ring
+  ctx.fillStyle = '#181b20';
+  ctx.fillRect(0, 0, 128, 128);
+  // Subtle rubber tread ring
+  ctx.beginPath();
+  ctx.arc(64, 64, 58, 0, Math.PI * 2);
+  ctx.strokeStyle = '#252932';
+  ctx.lineWidth = 6;
+  ctx.stroke();
+  // Brake disc & caliper dark interior
+  ctx.beginPath();
+  ctx.arc(64, 64, 41, 0, Math.PI * 2);
+  ctx.fillStyle = '#2a303a';
+  ctx.fill();
+  // Alloy wheel rim lip
+  ctx.beginPath();
+  ctx.arc(64, 64, 41, 0, Math.PI * 2);
+  ctx.strokeStyle = '#d8dee9';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  // 5 bright metallic spokes
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 7;
+  for (let i = 0; i < 5; i++) {
+    const a = (i * Math.PI * 2) / 5;
+    ctx.beginPath();
+    ctx.moveTo(64, 64);
+    ctx.lineTo(64 + Math.cos(a) * 39, 64 + Math.sin(a) * 39);
+    ctx.stroke();
+  }
+  // Center hubcap
+  ctx.beginPath();
+  ctx.arc(64, 64, 9, 0, Math.PI * 2);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Crisp Hong Kong TAXI 的士 illuminated roof sign texture. */
+function makeTaxiRoofTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 96;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#fefce8';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.strokeStyle = '#b91c1c';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 88);
+  ctx.fillStyle = '#dc2626';
+  ctx.font = '900 44px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('TAXI 的士', 128, 50);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Crisp Hong Kong KMB Double-Decker Bus side windows + livery texture! */
+function makeKmbSideTexture(isRedLivery: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  // Body base (classic KMB Champagne Gold or KMB City Red!)
+  ctx.fillStyle = isRedLivery ? '#c81e1e' : '#d8ba78';
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Lower skirt & mid belt stripe
+  ctx.fillStyle = isRedLivery ? '#f8fafc' : '#991b1b';
+  ctx.fillRect(0, 122, 512, 16);
+  ctx.fillStyle = isRedLivery ? '#991b1b' : '#b89452';
+  ctx.fillRect(0, 224, 512, 32);
+
+  // Upper deck panoramic windows (8 clean framed panes!)
+  ctx.fillStyle = '#182436';
+  ctx.fillRect(18, 22, 476, 86);
+  // Subtle sky reflection gradient across glass
+  const grad = ctx.createLinearGradient(0, 22, 0, 108);
+  grad.addColorStop(0, '#36506e');
+  grad.addColorStop(0.55, '#1d2d44');
+  grad.addColorStop(1, '#121b2b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(22, 26, 468, 78);
+
+  // Lower deck panoramic windows
+  ctx.fillStyle = '#182436';
+  ctx.fillRect(18, 146, 476, 68);
+  ctx.fillStyle = grad;
+  ctx.fillRect(22, 150, 468, 60);
+
+  // Crisp black vertical window mullions (gives unmistakable realistic HK bus scale!)
+  ctx.fillStyle = '#0f172a';
+  for (let x = 22; x <= 490; x += 58) {
+    ctx.fillRect(x - 3, 22, 6, 86);
+    ctx.fillRect(x - 3, 146, 6, 68);
+  }
+
+  // KMB side logo badge
+  ctx.fillStyle = '#fef08a';
+  ctx.font = '900 14px sans-serif';
+  ctx.fillText('KMB 九巴  ENVIRO500', 26, 135);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Glowing amber KMB LED route display texture (e.g. "42C 藍田", "290X 康城"). */
+function makeKmbLedTexture(route: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#0b0e14';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '900 36px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(route, 128, 34);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Crisp Hong Kong Minibus side window + cream body texture. */
+function makeMinibusSideTexture(stripeHex: string): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#f8f0d8';
+  ctx.fillRect(0, 0, 512, 256);
+  // Iconic green or red side belt stripe
+  ctx.fillStyle = stripeHex;
+  ctx.fillRect(0, 142, 512, 26);
+  // Tinted wrap-around side windows with vertical pillars
+  ctx.fillStyle = '#1e2f44';
+  ctx.fillRect(26, 44, 460, 88);
+  ctx.fillStyle = '#334e6b';
+  ctx.fillRect(30, 48, 452, 36);
+  ctx.fillStyle = '#0f172a';
+  for (let x = 95; x <= 440; x += 82) {
+    ctx.fillRect(x, 44, 8, 88);
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '800 18px sans-serif';
+  ctx.fillText('PUBLIC LIGHT BUS 公共小巴', 135, 161);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Corrugated silver-white cargo container texture for 5.5-ton HK/JDM box trucks! */
+function makeTruckCargoTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#e5e7eb';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 16) {
+    ctx.fillStyle = '#d1d5db';
+    ctx.fillRect(x, 12, 6, 232);
+    ctx.fillStyle = '#f3f4f6';
+    ctx.fillRect(x + 6, 12, 4, 232);
+  }
+  ctx.fillStyle = '#9ca3af';
+  ctx.fillRect(0, 0, 256, 14);
+  ctx.fillRect(0, 240, 256, 16);
+  // Blue/red logistics stripe
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 178, 256, 22);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * High-Detail, High-FPS 3D Vehicle Renderer for Initial D Rivals, JDM Traffic, and Hong Kong
+ * Red Taxis (Toyota Crown Comfort), 16-Seat Minibuses (Toyota Coaster), KMB Enviro500 Double-Deckers,
+ * and Box Trucks!
  *
- * Optimizations:
- * - Fast shared MeshLambertMaterial (zero per-car PBR shader overhead!)
- * - Distance culling (> 285m hidden -> only ~8-12 NPCs rendered per frame even with 42 active!)
- * - Single combined wheel geometry per wheel + wheel-spin culling beyond 75m
- * - Zero dynamic PointLights in Daytime!
+ * Uses sculpted ExtrudeGeometry silhouettes, 5-spoke alloy wheel textures, realistic split lights,
+ * mirrors, grilles, and HK/JDM licence plates while sharing all geometries & materials + 275m culling!
  */
 export class TougeActorsRenderer {
   private group = new THREE.Group();
@@ -34,19 +253,50 @@ export class TougeActorsRenderer {
   private npcRigs = new Map<number, NpcRig>();
   private timeOfDay: TimeOfDay = 'day';
 
-  private wheelGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.23, 8);
-  private colorMatCache = new Map<number, THREE.MeshLambertMaterial>();
+  // Cached shared geometries (built ONCE -> zero per-car geometry allocation!)
+  private wheelGeo: THREE.CylinderGeometry;
+  private busWheelGeo: THREE.CylinderGeometry;
+  private coupeBodyGeo: THREE.BufferGeometry;
+  private coupeGlassGeo: THREE.BufferGeometry;
+  private sedanBodyGeo: THREE.BufferGeometry;
+  private sedanGlassGeo: THREE.BufferGeometry;
+  private hatchBodyGeo: THREE.BufferGeometry;
+  private hatchGlassGeo: THREE.BufferGeometry;
+  private vanBodyGeo: THREE.BufferGeometry;
+  private vanGlassGeo: THREE.BufferGeometry;
+  private taxiBodyGeo: THREE.BufferGeometry;
+  private taxiUpperGeo: THREE.BufferGeometry;
+  private taxiGlassGeo: THREE.BufferGeometry;
+  private minibusBodyGeo: THREE.BufferGeometry;
+  private minibusRoofGeo: THREE.BufferGeometry;
+  private truckCabGeo: THREE.BufferGeometry;
 
-  private tireMat = new THREE.MeshLambertMaterial({ color: 0x161920 });
-  private glassMat = new THREE.MeshLambertMaterial({ color: 0x18263b });
-  private headlightMat = new THREE.MeshBasicMaterial({ color: 0xfff8e7 });
-  private tailMat = new THREE.MeshBasicMaterial({ color: 0xff2626 });
-  private silverRoofMat = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
-  private taxiSignMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  private busWinMat = new THREE.MeshLambertMaterial({ color: 0x3b4e68, emissive: 0xffd27a, emissiveIntensity: 0.25 });
-  private amberLedMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-  private kmbStripeMat = new THREE.MeshLambertMaterial({ color: 0xb91c1c });
-  private truckCabMat = new THREE.MeshLambertMaterial({ color: 0x3b485c });
+  // Shared materials
+  private colorMatCache = new Map<number, THREE.MeshLambertMaterial>();
+  private wheelMats: THREE.MeshLambertMaterial[];
+  private trimDarkMat = new THREE.MeshLambertMaterial({ color: 0x1e2430 });
+  private chromeMat = new THREE.MeshLambertMaterial({ color: 0xdbe2ec });
+  private glassMat = new THREE.MeshLambertMaterial({ color: 0x223650 });
+  private headlightMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+  private amberMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+  private tailMat = new THREE.MeshBasicMaterial({ color: 0xef2323 });
+  private plateWhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  private plateYellowMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  private silverRoofMat = new THREE.MeshLambertMaterial({ color: 0xe5e9f0 });
+  private taxiSignMat: THREE.MeshBasicMaterial;
+  private kmbGoldSideMat: THREE.MeshLambertMaterial;
+  private kmbRedSideMat: THREE.MeshLambertMaterial;
+  private kmbGoldSolidMat = new THREE.MeshLambertMaterial({ color: 0xd8ba78 });
+  private kmbRedSolidMat = new THREE.MeshLambertMaterial({ color: 0xc81e1e });
+  private kmbLedMats: THREE.MeshBasicMaterial[];
+  private minibusGreenSideMat: THREE.MeshLambertMaterial;
+  private minibusRedSideMat: THREE.MeshLambertMaterial;
+  private minibusCreamMat = new THREE.MeshLambertMaterial({ color: 0xf8f0d8 });
+  private minibusGreenRoofMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+  private minibusRedRoofMat = new THREE.MeshLambertMaterial({ color: 0xc81e1e });
+  private minibusDestMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  private truckCargoMat: THREE.MeshLambertMaterial;
+  private truckCabMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
   private beamMat = new THREE.MeshBasicMaterial({
     color: 0xfff4d6,
     transparent: true,
@@ -57,7 +307,152 @@ export class TougeActorsRenderer {
   });
 
   constructor(scene: THREE.Scene) {
+    // 1. 12-segment alloy wheel cylinder (multi-material: tread + 5-spoke silver rim caps!)
+    this.wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.24, 12);
     this.wheelGeo.rotateZ(Math.PI / 2);
+    this.busWheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.30, 12);
+    this.busWheelGeo.rotateZ(Math.PI / 2);
+
+    const tireTreadMat = new THREE.MeshLambertMaterial({ color: 0x15181e });
+    const alloyRimMat = new THREE.MeshLambertMaterial({ map: makeAlloyWheelTexture() });
+    this.wheelMats = [tireTreadMat, alloyRimMat, alloyRimMat];
+
+    // 2. Sculpted Automotive Profiles via ExtrudeGeometry!
+    // Sports Coupe / Rival (FD3S / R32 / S15 / NSX)
+    this.coupeBodyGeo = makeProfileGeo(
+      [
+        [-2.14, 0.24], [-2.12, 0.56], [-1.72, 0.72], [-0.95, 0.79],
+        [-0.32, 1.24], [0.68, 1.23], [1.46, 0.86], [2.10, 0.82],
+        [2.14, 0.40], [2.06, 0.24],
+      ],
+      1.78,
+      0.06
+    );
+    this.coupeGlassGeo = makeProfileGeo(
+      [
+        [-0.92, 0.78], [-0.30, 1.20], [0.64, 1.19], [1.38, 0.84],
+      ],
+      1.82,
+      0.01
+    );
+
+    // Realistic Modern JDM / HK Sedan
+    this.sedanBodyGeo = makeProfileGeo(
+      [
+        [-2.18, 0.26], [-2.14, 0.62], [-1.85, 0.76], [-1.02, 0.84],
+        [-0.44, 1.36], [0.76, 1.35], [1.42, 0.90], [2.12, 0.86],
+        [2.18, 0.44], [2.08, 0.26],
+      ],
+      1.74,
+      0.06
+    );
+    this.sedanGlassGeo = makeProfileGeo(
+      [
+        [-0.98, 0.84], [-0.42, 1.31], [0.72, 1.30], [1.36, 0.88],
+      ],
+      1.78,
+      0.01
+    );
+
+    // Compact Sport Hatchback (Honda Jazz / Civic / Golf)
+    this.hatchBodyGeo = makeProfileGeo(
+      [
+        [-1.96, 0.26], [-1.92, 0.64], [-1.62, 0.78], [-0.92, 0.86],
+        [-0.36, 1.40], [1.18, 1.38], [1.86, 0.92], [1.96, 0.44],
+        [1.88, 0.26],
+      ],
+      1.72,
+      0.06
+    );
+    this.hatchGlassGeo = makeProfileGeo(
+      [
+        [-0.88, 0.86], [-0.34, 1.35], [1.14, 1.33], [1.74, 0.90],
+      ],
+      1.76,
+      0.01
+    );
+
+    // Japanese Kei Van / HK Delivery Van (HiAce / Every)
+    this.vanBodyGeo = makeProfileGeo(
+      [
+        [-1.88, 0.26], [-1.86, 0.92], [-1.52, 1.66], [1.72, 1.68],
+        [1.88, 1.46], [1.88, 0.28],
+      ],
+      1.62,
+      0.06
+    );
+    this.vanGlassGeo = makeProfileGeo(
+      [
+        [-1.80, 0.94], [-1.48, 1.58], [1.66, 1.58], [1.66, 0.94],
+      ],
+      1.66,
+      0.01
+    );
+
+    // Hong Kong Iconic Toyota Crown Comfort Red Taxi (Two-tone lower Red + upper Silver Roof!)
+    this.taxiBodyGeo = makeProfileGeo(
+      [
+        [-2.22, 0.26], [-2.18, 0.68], [-1.96, 0.82], [-1.05, 0.86],
+        [1.45, 0.88], [2.16, 0.86], [2.22, 0.42], [2.12, 0.26],
+      ],
+      1.72,
+      0.05
+    );
+    this.taxiUpperGeo = makeProfileGeo(
+      [
+        [-1.04, 0.84], [-0.52, 1.42], [0.84, 1.42], [1.38, 0.86],
+      ],
+      1.54,
+      0.04
+    );
+    this.taxiGlassGeo = makeProfileGeo(
+      [
+        [-0.98, 0.88], [-0.50, 1.36], [0.80, 1.36], [1.32, 0.88],
+      ],
+      1.58,
+      0.01
+    );
+
+    // Hong Kong Toyota Coaster 16-Seat Minibus (Cream lower + Red/Green curved roof dome!)
+    this.minibusBodyGeo = makeProfileGeo(
+      [
+        [-2.74, 0.30], [-2.72, 1.08], [-2.36, 1.88], [2.68, 1.90],
+        [2.76, 1.56], [2.76, 0.32],
+      ],
+      1.86,
+      0.07
+    );
+    this.minibusRoofGeo = makeProfileGeo(
+      [
+        [-2.38, 1.84], [-2.16, 2.20], [2.50, 2.20], [2.70, 1.84],
+      ],
+      1.84,
+      0.06
+    );
+
+    // Isuzu NPR 5.5-Ton Truck Forward-Control Cab
+    this.truckCabGeo = makeProfileGeo(
+      [
+        [-3.12, 0.36], [-3.10, 1.18], [-2.74, 2.02], [-1.36, 2.04],
+        [-1.36, 0.36],
+      ],
+      1.94,
+      0.06
+    );
+
+    // Crisp CanvasTexture Materials
+    this.taxiSignMat = new THREE.MeshBasicMaterial({ map: makeTaxiRoofTexture() });
+    this.kmbGoldSideMat = new THREE.MeshLambertMaterial({ map: makeKmbSideTexture(false) });
+    this.kmbRedSideMat = new THREE.MeshLambertMaterial({ map: makeKmbSideTexture(true) });
+    this.kmbLedMats = [
+      new THREE.MeshBasicMaterial({ map: makeKmbLedTexture('42C 藍田') }),
+      new THREE.MeshBasicMaterial({ map: makeKmbLedTexture('290X 康城') }),
+      new THREE.MeshBasicMaterial({ map: makeKmbLedTexture('38 葵盛') }),
+    ];
+    this.minibusGreenSideMat = new THREE.MeshLambertMaterial({ map: makeMinibusSideTexture('#15803d') });
+    this.minibusRedSideMat = new THREE.MeshLambertMaterial({ map: makeMinibusSideTexture('#dc2626') });
+    this.truckCargoMat = new THREE.MeshLambertMaterial({ map: makeTruckCargoTexture() });
+
     scene.add(this.group);
   }
 
@@ -73,7 +468,6 @@ export class TougeActorsRenderer {
   public setTimeOfDay(mode: TimeOfDay) {
     this.timeOfDay = mode;
     const isNight = mode === 'night';
-    this.busWinMat.emissiveIntensity = isNight ? 1.4 : 0.08;
     if (this.rivalRig) {
       for (const b of this.rivalRig.beams) b.visible = isNight;
     }
@@ -109,21 +503,73 @@ export class TougeActorsRenderer {
     this.npcRigs.clear();
   }
 
-  private addFourWheels(parent: THREE.Group, halfTrack: number, wheelBaseHalf: number): THREE.Object3D[] {
+  private addWheels(
+    parent: THREE.Group,
+    halfTrack: number,
+    zPositions: number[],
+    radius = 0.31,
+    isBus = false
+  ): THREE.Object3D[] {
     const wheels: THREE.Object3D[] = [];
-    const positions: [number, number][] = [
-      [-halfTrack, -wheelBaseHalf],
-      [halfTrack, -wheelBaseHalf],
-      [-halfTrack, wheelBaseHalf],
-      [halfTrack, wheelBaseHalf],
-    ];
-    for (const [wx, wz] of positions) {
-      const wMesh = new THREE.Mesh(this.wheelGeo, this.tireMat);
-      wMesh.position.set(wx, 0.29, wz);
-      parent.add(wMesh);
-      wheels.push(wMesh);
+    const geo = isBus ? this.busWheelGeo : this.wheelGeo;
+    for (const wz of zPositions) {
+      for (const side of [-1, 1]) {
+        const wMesh = new THREE.Mesh(geo, this.wheelMats);
+        wMesh.position.set(side * halfTrack, radius, wz);
+        parent.add(wMesh);
+        wheels.push(wMesh);
+      }
     }
     return wheels;
+  }
+
+  private addSplitLightsAndPlates(
+    root: THREE.Group,
+    halfW: number,
+    frontZ: number,
+    rearZ: number,
+    lightY: number,
+    isHkPlate: boolean,
+    brakeMat?: THREE.Material
+  ) {
+    // Front Radiator Grille + Split Left/Right Xenon Headlights + Amber Corner Indicators
+    const grille = new THREE.Mesh(new THREE.BoxGeometry(halfW * 0.92, 0.16, 0.06), this.trimDarkMat);
+    grille.position.set(0, lightY - 0.06, frontZ - 0.01);
+    root.add(grille);
+
+    for (const sx of [-1, 1]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.14, 0.06), this.headlightMat);
+      hl.position.set(sx * (halfW - 0.24), lightY, frontZ - 0.02);
+      root.add(hl);
+
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.06), brakeMat ?? this.tailMat);
+      tl.position.set(sx * (halfW - 0.26), lightY + 0.06, rearZ + 0.02);
+      root.add(tl);
+
+      const blink = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.12, 0.06), this.amberMat);
+      blink.position.set(sx * (halfW - 0.08), lightY + 0.06, rearZ + 0.025);
+      root.add(blink);
+    }
+
+    // Crisp Front (White) & Rear (Yellow in HK / White in JP) Number Plates!
+    const fPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.12, 0.04), this.plateWhiteMat);
+    fPlate.position.set(0, lightY - 0.22, frontZ - 0.03);
+    root.add(fPlate);
+
+    const rPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.12, 0.04),
+      isHkPlate ? this.plateYellowMat : this.plateWhiteMat
+    );
+    rPlate.position.set(0, lightY - 0.14, rearZ + 0.03);
+    root.add(rPlate);
+  }
+
+  private addSideMirrors(root: THREE.Group, xOff: number, y: number, z: number, mat: THREE.Material) {
+    for (const sx of [-1, 1]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.13), mat);
+      m.position.set(sx * xOff, y, z);
+      root.add(m);
+    }
   }
 
   private buildRivalMesh(profile: RivalProfile): RivalRig {
@@ -136,36 +582,44 @@ export class TougeActorsRenderer {
       emissiveIntensity: 1.5,
     });
 
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.56, 4.24), bodyMat);
-    lower.position.set(0, 0.54, 0);
-    root.add(lower);
+    const isHatch = profile.style === 'hatch';
+    const isSedan = profile.style === 'sedan';
+    const bodyGeo = isHatch ? this.hatchBodyGeo : isSedan ? this.sedanBodyGeo : this.coupeBodyGeo;
+    const glassGeo = isHatch ? this.hatchGlassGeo : isSedan ? this.sedanGlassGeo : this.coupeGlassGeo;
 
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 4.30), trimMat);
-    skirt.position.set(0, 0.28, 0);
+    root.add(new THREE.Mesh(bodyGeo, bodyMat));
+    root.add(new THREE.Mesh(glassGeo, this.glassMat));
+
+    // Carbon/Trim Front Splitter, Side Skirts & Rear Diffuser
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.10, 4.30), trimMat);
+    skirt.position.set(0, 0.24, 0);
     root.add(skirt);
 
-    const cabinLen = profile.style === 'hatch' ? 2.15 : profile.style === 'sedan' ? 2.0 : 1.72;
-    const cabinZ = profile.style === 'hatch' ? 0.38 : 0.26;
-    const cabinH = profile.style === 'hatch' ? 0.48 : 0.44;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.46, cabinH, cabinLen), this.glassMat);
-    cabin.position.set(0, 0.98, cabinZ);
-    root.add(cabin);
-
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.40, 0.08, cabinLen * 0.78), bodyMat);
-    roof.position.set(0, 0.98 + cabinH * 0.5 + 0.02, cabinZ + 0.04);
-    root.add(roof);
-
-    const wingY = profile.style === 'hatch' ? 1.24 : 0.98;
-    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.06, 0.26), trimMat);
-    wingBlade.position.set(0, wingY, 1.92);
+    // GT Wing with twin uprights!
+    const wingY = isHatch ? 1.44 : 1.04;
+    const wingZ = isHatch ? 1.66 : 1.94;
+    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.05, 0.28), trimMat);
+    wingBlade.position.set(0, wingY, wingZ);
     root.add(wingBlade);
+    for (const sx of [-0.52, 0.52]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.18), this.trimDarkMat);
+      strut.position.set(sx, wingY - 0.12, wingZ);
+      root.add(strut);
+    }
+
+    // Twin chrome exhaust tips
+    for (const sx of [-0.46, 0.46]) {
+      const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 8), this.chromeMat);
+      tip.rotation.x = Math.PI / 2;
+      tip.position.set(sx, 0.28, 2.16);
+      root.add(tip);
+    }
+
+    this.addSideMirrors(root, 0.94, 0.94, -0.58, bodyMat);
+    this.addSplitLightsAndPlates(root, 0.86, -2.14, 2.14, 0.58, false, brakeMat);
 
     const beams: THREE.Object3D[] = [];
     for (const sx of [-0.58, 0.58]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), this.headlightMat);
-      hl.position.set(sx, 0.62, -2.12);
-      root.add(hl);
-
       const beam = new THREE.Mesh(new THREE.ConeGeometry(1.5, 11.0, 6, 1, true), this.beamMat);
       beam.rotation.x = Math.PI / 2;
       beam.position.set(sx, 0.55, -7.6);
@@ -174,25 +628,20 @@ export class TougeActorsRenderer {
       beams.push(beam);
     }
 
-    const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.17, 0.08), brakeMat);
-    tailBar.position.set(0, 0.64, 2.13);
-    root.add(tailBar);
-
     const marker = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.OctahedronGeometry(0.22, 0),
       new THREE.MeshBasicMaterial({ color: 0xfacc15 })
     );
     marker.position.set(0, 2.05, 0);
     root.add(marker);
 
-    const wheels = this.addFourWheels(root, 0.78, 1.28);
+    const wheels = this.addWheels(root, 0.80, [-1.28, 1.28], 0.31, false);
     return { root, brakeMat, wheels, marker, beams };
   }
 
   private buildNpcMesh(npc: NpcCarState): NpcRig {
     const root = new THREE.Group();
     const bodyMat = this.getBodyMat(npc.color);
-
     const style: NpcCarStyle = npc.style;
     const isHkBus = style === 'hk-bus';
     const isHkMinibus = style === 'hk-minibus';
@@ -202,95 +651,149 @@ export class TougeActorsRenderer {
     const isHatch = style === 'hatch';
     const w = npc.halfWidth * 2.0;
     const l = npc.halfLength * 2.0;
+    let wheels: THREE.Object3D[];
 
     if (isHkBus) {
-      // Iconic Hong Kong KMB Champagne-Gold Double-Decker Bus (九巴雙層巴士!)
-      const busBody = new THREE.Mesh(new THREE.BoxGeometry(w, 3.55, l), bodyMat);
-      busBody.position.set(0, 2.15, 0);
+      // Iconic Hong Kong KMB Enviro500 12m Tri-Axle Double-Decker Bus!
+      const isRed = npc.id % 3 === 0;
+      const sideMat = isRed ? this.kmbRedSideMat : this.kmbGoldSideMat;
+      const solidMat = isRed ? this.kmbRedSolidMat : this.kmbGoldSolidMat;
+      // BoxGeometry material order: [+X right, -X left, +Y top, -Y bottom, +Z rear, -Z front]
+      const busMats = [sideMat, sideMat, solidMat, this.trimDarkMat, solidMat, solidMat];
+      const busBody = new THREE.Mesh(new THREE.BoxGeometry(w, 3.68, l), busMats);
+      busBody.position.set(0, 2.26, 0);
       root.add(busBody);
 
-      const midStripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.24, l + 0.02), this.kmbStripeMat);
-      midStripe.position.set(0, 2.22, 0);
-      root.add(midStripe);
+      // Front Upper & Lower Panoramic Windshields
+      const upperWs = new THREE.Mesh(new THREE.BoxGeometry(w * 0.90, 1.05, 0.08), this.glassMat);
+      upperWs.position.set(0, 3.32, -l * 0.5 - 0.01);
+      root.add(upperWs);
+      const lowerWs = new THREE.Mesh(new THREE.BoxGeometry(w * 0.90, 0.95, 0.08), this.glassMat);
+      lowerWs.position.set(0, 1.56, -l * 0.5 - 0.01);
+      root.add(lowerWs);
 
-      for (const wy of [1.48, 3.18]) {
-        const sideWin = new THREE.Mesh(new THREE.BoxGeometry(w + 0.05, 0.72, l * 0.88), this.busWinMat);
-        sideWin.position.set(0, wy, 0);
-        root.add(sideWin);
-      }
-      const led = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, 0.24, 0.08), this.amberLedMat);
-      led.position.set(0, 2.38, -l * 0.5 - 0.02);
-      root.add(led);
+      // Glowing Amber KMB Route LED Display (42C / 290X / 38!) on Front & Rear!
+      const ledMat = this.kmbLedMats[npc.id % this.kmbLedMats.length];
+      const frontLed = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.32, 0.06), ledMat);
+      frontLed.position.set(0, 2.38, -l * 0.5 - 0.03);
+      root.add(frontLed);
+      const rearLed = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.26, 0.06), ledMat);
+      rearLed.position.set(0, 3.55, l * 0.5 + 0.03);
+      root.add(rearLed);
+
+      // Rear Engine Cooling Grille + Bumper
+      const rearVent = new THREE.Mesh(new THREE.BoxGeometry(w * 0.76, 0.72, 0.08), this.trimDarkMat);
+      rearVent.position.set(0, 1.12, l * 0.5 + 0.02);
+      root.add(rearVent);
+
+      // Extended KMB Coach Mirrors
+      this.addSideMirrors(root, w * 0.5 + 0.16, 2.02, -l * 0.48, this.trimDarkMat);
+      this.addSplitLightsAndPlates(root, w * 0.48, -l * 0.5, l * 0.5, 0.80, true);
+      // Authentic HK 12m Tri-Axle 6-Wheel Layout!
+      wheels = this.addWheels(root, w * 0.45, [-l * 0.34, l * 0.20, l * 0.35], 0.42, true);
     } else if (isHkMinibus) {
-      // Iconic Hong Kong 16-Seat Minibus (紅頂／綠頂小巴)
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, 1.38, l), bodyMat);
-      lower.position.set(0, 1.0, 0);
-      root.add(lower);
+      // Iconic Hong Kong 16-Seat Public Light Bus (Toyota Coaster 綠頂 / 紅頂小巴!)
+      const isGreen = npc.id % 2 === 0;
+      const sideMat = isGreen ? this.minibusGreenSideMat : this.minibusRedSideMat;
+      const roofMat = isGreen ? this.minibusGreenRoofMat : this.minibusRedRoofMat;
 
-      const roofMat = this.getBodyMat(npc.id % 2 === 0 ? 0x15803d : 0xdc2626);
-      const topBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.34, l + 0.02), roofMat);
-      topBand.position.set(0, 1.84, 0);
-      root.add(topBand);
+      root.add(new THREE.Mesh(this.minibusBodyGeo, this.minibusCreamMat));
+      root.add(new THREE.Mesh(this.minibusRoofGeo, roofMat));
 
-      const winBand = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.52, l * 0.84), this.glassMat);
-      winBand.position.set(0, 1.32, 0);
-      root.add(winBand);
+      // Crisp side window & stripe panels flush along both flanks
+      const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(1.90, 1.46, 4.72), [
+        sideMat, sideMat, this.minibusCreamMat, this.trimDarkMat, this.minibusCreamMat, this.minibusCreamMat,
+      ]);
+      sidePanel.position.set(0, 1.12, 0.12);
+      root.add(sidePanel);
+
+      // Raked Front Panoramic Windshield + Glowing Destination Plaque
+      const fWin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.78, 0.10), this.glassMat);
+      fWin.position.set(0, 1.48, -2.54);
+      fWin.rotation.x = -0.34;
+      root.add(fWin);
+      const dest = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.06), this.minibusDestMat);
+      dest.position.set(0, 1.88, -2.42);
+      root.add(dest);
+
+      // Rear Window
+      const rWin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.68, 0.08), this.glassMat);
+      rWin.position.set(0, 1.44, 2.77);
+      root.add(rWin);
+
+      this.addSideMirrors(root, 1.06, 1.38, -2.44, this.trimDarkMat);
+      this.addSplitLightsAndPlates(root, 0.88, -2.75, 2.77, 0.68, true);
+      wheels = this.addWheels(root, 0.84, [-1.52, 1.54], 0.31, false);
     } else if (isHkTaxi) {
-      // Iconic Hong Kong Red Urban Taxi (香港紅的士)
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, 0.56, l), bodyMat);
-      lower.position.set(0, 0.54, 0);
-      root.add(lower);
+      // Iconic Hong Kong Toyota Crown Comfort Red Urban Taxi (香港紅的士!)
+      root.add(new THREE.Mesh(this.taxiBodyGeo, bodyMat)); // Crimson red lower body
+      root.add(new THREE.Mesh(this.taxiUpperGeo, this.silverRoofMat)); // Classic silver roof & pillars!
+      root.add(new THREE.Mesh(this.taxiGlassGeo, this.glassMat));
 
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.85, 0.48, l * 0.50), this.glassMat);
-      cab.position.set(0, 0.98, 0.14);
-      root.add(cab);
+      // Classic Chrome Bumpers front & rear
+      const fBump = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 0.16), this.chromeMat);
+      fBump.position.set(0, 0.36, -2.20);
+      root.add(fBump);
+      const rBump = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 0.16), this.chromeMat);
+      rBump.position.set(0, 0.36, 2.20);
+      root.add(rBump);
 
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.12, l * 0.48), this.silverRoofMat);
-      roof.position.set(0, 1.25, 0.14);
-      root.add(roof);
-
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.16), this.taxiSignMat);
-      sign.position.set(0, 1.38, -0.05);
+      // Glowing White & Red "TAXI 的士" Roof Light Box!
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.19, 0.18), this.taxiSignMat);
+      sign.position.set(0, 1.52, -0.02);
       root.add(sign);
+
+      // Classic Crown Comfort Hood-Mounted Black Fender Mirrors!
+      this.addSideMirrors(root, 0.84, 0.94, -1.48, this.trimDarkMat);
+      this.addSplitLightsAndPlates(root, 0.84, -2.23, 2.23, 0.64, true);
+      wheels = this.addWheels(root, 0.78, [-1.32, 1.32], 0.31, false);
     } else if (isTruck) {
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.94, 1.48, l * 0.28), this.truckCabMat);
-      cab.position.set(0, 1.05, -l * 0.36);
-      root.add(cab);
+      // Sculpted Isuzu NPR 5.5-Ton Box Truck!
+      root.add(new THREE.Mesh(this.truckCabGeo, this.truckCabMat));
+      const cabWs = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.74, 0.10), this.glassMat);
+      cabWs.position.set(0, 1.58, -2.92);
+      cabWs.rotation.x = -0.32;
+      root.add(cabWs);
+      const cabBumper = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.28, 0.20), this.trimDarkMat);
+      cabBumper.position.set(0, 0.48, -3.10);
+      root.add(cabBumper);
 
-      const cargo = new THREE.Mesh(new THREE.BoxGeometry(w, 2.05, l * 0.72), bodyMat);
-      cargo.position.set(0, 1.46, l * 0.14);
+      // Corrugated Aluminum Cargo Box
+      const cargo = new THREE.Mesh(new THREE.BoxGeometry(w, 2.25, l * 0.72), this.truckCargoMat);
+      cargo.position.set(0, 1.72, l * 0.14);
       root.add(cargo);
+
+      // Chassis Side Underrun Safety Bars
+      for (const sx of [-0.94, 0.94]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 2.4), this.chromeMat);
+        bar.position.set(sx, 0.56, 0.25);
+        root.add(bar);
+      }
+
+      this.addSideMirrors(root, 1.14, 1.62, -2.84, this.trimDarkMat);
+      this.addSplitLightsAndPlates(root, 0.96, -3.14, l * 0.5, 0.66, true);
+      wheels = this.addWheels(root, 0.90, [-2.05, 1.78], 0.36, false);
     } else if (isVan) {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(w, 1.32, l), bodyMat);
-      box.position.set(0, 0.94, 0);
-      root.add(box);
-      const windshield = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, 0.50, 0.10), this.glassMat);
-      windshield.position.set(0, 1.18, -l * 0.5 + 0.02);
-      root.add(windshield);
+      root.add(new THREE.Mesh(this.vanBodyGeo, bodyMat));
+      root.add(new THREE.Mesh(this.vanGlassGeo, this.glassMat));
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.18, 3.80), this.trimDarkMat);
+      bumper.position.set(0, 0.34, 0);
+      root.add(bumper);
+      this.addSideMirrors(root, 0.90, 1.18, -1.55, this.trimDarkMat);
+      this.addSplitLightsAndPlates(root, 0.78, -1.89, 1.89, 0.62, false);
+      wheels = this.addWheels(root, 0.74, [-1.18, 1.18], 0.30, false);
     } else {
-      const lower = new THREE.Mesh(new THREE.BoxGeometry(w, 0.56, l), bodyMat);
-      lower.position.set(0, 0.54, 0);
-      root.add(lower);
-
-      const cabLen = isHatch ? l * 0.56 : l * 0.48;
-      const cabZ = isHatch ? 0.32 : 0.16;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 0.46, cabLen), this.glassMat);
-      cab.position.set(0, 0.98, cabZ);
-      root.add(cab);
-
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(w * 0.80, 0.08, cabLen * 0.82), bodyMat);
-      roof.position.set(0, 1.23, cabZ);
-      root.add(roof);
+      // Sculpted Modern Sedan or Sport Hatchback!
+      root.add(new THREE.Mesh(isHatch ? this.hatchBodyGeo : this.sedanBodyGeo, bodyMat));
+      root.add(new THREE.Mesh(isHatch ? this.hatchGlassGeo : this.sedanGlassGeo, this.glassMat));
+      const halfL = isHatch ? 1.96 : 2.18;
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.14, halfL * 2.02), this.trimDarkMat);
+      bumper.position.set(0, 0.30, 0);
+      root.add(bumper);
+      this.addSideMirrors(root, 0.92, 0.96, -0.52, bodyMat);
+      this.addSplitLightsAndPlates(root, 0.84, -halfL, halfL, 0.60, false);
+      wheels = this.addWheels(root, 0.78, [isHatch ? -1.20 : -1.32, isHatch ? 1.20 : 1.32], 0.31, false);
     }
-
-    // Combined front headlight bar & rear taillight bar (2 meshes total instead of 4!)
-    const hlBar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.14, 0.08), this.headlightMat);
-    hlBar.position.set(0, 0.62, -l * 0.5 - 0.02);
-    root.add(hlBar);
-
-    const tlBar = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.16, 0.08), this.tailMat);
-    tlBar.position.set(0, 0.66, l * 0.5 + 0.02);
-    root.add(tlBar);
 
     const beams: THREE.Object3D[] = [];
     if (npc.direction === -1) {
@@ -302,7 +805,6 @@ export class TougeActorsRenderer {
       beams.push(beam);
     }
 
-    const wheels = this.addFourWheels(root, w * 0.45, l * 0.30);
     return { id: npc.id, root, wheels, beams };
   }
 
@@ -321,9 +823,9 @@ export class TougeActorsRenderer {
       this.rivalRig.marker.rotation.y = timeSec * 2.4;
     }
 
-    // 2. Update NPC 3D poses with aggressive 285m distance culling (keeps 42 NPCs silky 60-120fps!)
-    const cullDistSq = 285 * 285;
-    const wheelDistSq = 75 * 75;
+    // 2. Update NPC 3D poses with 275m distance culling (keeps up to 80 NPCs silky 60fps!)
+    const cullDistSq = 275 * 275;
+    const wheelDistSq = 80 * 80;
     for (const npc of actors.npcs) {
       const rig = this.npcRigs.get(npc.id);
       if (!rig) continue;

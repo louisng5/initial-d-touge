@@ -105,6 +105,18 @@ export class FastBoatDriftCar {
   public backfirePulse = 0;
   public guardrailImpact = 0;
 
+  // Dramatic 3D Airborne Crash & Rollover Physics (炒車飛起!)
+  public airHeight = 0;
+  public airVy = 0;
+  public isAirborne = false;
+  public crashPitch = 0;
+  public crashPitchVel = 0;
+  public crashRoll = 0;
+  public crashRollVel = 0;
+  public crashSeverity = 0;
+  public sparkPulse = 0;
+  private crashSettleTimer = 0;
+
   // Wheels [FL, FR, RL, RR] + exact local hub Y (0.295 rest, drops cleanly into recessed gutter!)
   public wheels: WheelState[];
   public wheelLocalY: [number, number, number, number] = [0.295, 0.295, 0.295, 0.295];
@@ -259,6 +271,16 @@ export class FastBoatDriftCar {
     this.clutchKickBoost = 0;
     this.backfirePulse = 0;
     this.guardrailImpact = 0;
+    this.airHeight = 0;
+    this.airVy = 0;
+    this.isAirborne = false;
+    this.crashPitch = 0;
+    this.crashPitchVel = 0;
+    this.crashRoll = 0;
+    this.crashRollVel = 0;
+    this.crashSeverity = 0;
+    this.sparkPulse = 0;
+    this.crashSettleTimer = 0;
     this.driftAngleDeg = 0;
     this.isDrifting = false;
     this.isGutterHooked = false;
@@ -312,6 +334,8 @@ export class FastBoatDriftCar {
 
     this.backfirePulse = Math.max(0, this.backfirePulse - clampedDt * 4.5);
     this.guardrailImpact = Math.max(0, this.guardrailImpact - clampedDt * 5.0);
+    this.crashSeverity = Math.max(0, this.crashSeverity - clampedDt * 1.4);
+    this.sparkPulse = Math.max(0, this.sparkPulse - clampedDt * 3.8);
     this.clutchKickBoost = Math.max(0, this.clutchKickBoost - clampedDt * 2.2);
 
     for (let i = 0; i < subSteps; i++) {
@@ -386,10 +410,15 @@ export class FastBoatDriftCar {
       -this.steerInputFiltered * baseTurnRate * hbTurnMult * lowSpeedRamp * reverseSign;
     const targetYawRate = clamp(rawTargetYaw, -tp.maxYawRateCap, tp.maxYawRateCap);
 
-    // Boat-like rotational inertia: responsive turn-in, crisp settling to 0 when you let go of A/D!
-    const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? tp.yawTrackRate * 0.83 : tp.yawTrackRate) : 14.0;
-    this.yawRate = expDecay(this.yawRate, targetYawRate, yawTrackRate, dt);
-    this.yaw += this.yawRate * dt;
+    // Boat-like rotational inertia (while airborne from a crash, yaw spins freely with slight air drag!)
+    if (this.isAirborne) {
+      this.yawRate *= Math.exp(-0.55 * dt);
+      this.yaw += this.yawRate * dt;
+    } else {
+      const yawTrackRate = Math.abs(rawSteer) > 0.05 ? (isPro ? tp.yawTrackRate * 0.83 : tp.yawTrackRate) : 14.0;
+      this.yawRate = expDecay(this.yawRate, targetYawRate, yawTrackRate, dt);
+      this.yaw += this.yawRate * dt;
+    }
 
     // Visual front wheel steering angle (follows player steer + natural counter-steer look during slides!)
     const visualMaxSteer = (34 * Math.PI) / 180;
@@ -502,19 +531,25 @@ export class FastBoatDriftCar {
       aRight += clamp(gutterPull, -3.8, 3.8); // Up to +0.38G legendary Takumi gutter grip!
     }
 
-    // Integrate local velocities -> world velocities
+    // Integrate local velocities -> world velocities (while airborne, only light air drag acts horizontally!)
     const prevVFwd = vFwd;
     const prevVRight = vRight;
-    vFwd += aFwd * dt;
-    vRight += aRight * dt;
+    if (this.isAirborne) {
+      const airDrag = Math.exp(-0.18 * dt);
+      vFwd *= airDrag;
+      vRight *= airDrag;
+    } else {
+      vFwd += aFwd * dt;
+      vRight += aRight * dt;
 
-    // Prevent brake from reversing direction when coming to a halt
-    if (brake > 0 && throttle < 0.05 && prevVFwd > 0 && vFwd < 0 && this.gear !== -1) {
-      vFwd = 0;
-    }
-    if (Math.abs(vFwd) < 0.03 && Math.abs(vRight) < 0.03 && throttle < 0.02 && brake > 0.1) {
-      vFwd = 0;
-      vRight = 0;
+      // Prevent brake from reversing direction when coming to a halt
+      if (brake > 0 && throttle < 0.05 && prevVFwd > 0 && vFwd < 0 && this.gear !== -1) {
+        vFwd = 0;
+      }
+      if (Math.abs(vFwd) < 0.03 && Math.abs(vRight) < 0.03 && throttle < 0.02 && brake > 0.1) {
+        vFwd = 0;
+        vRight = 0;
+      }
     }
 
     this.vx = nFwdX * vFwd + nRightX * vRight;
@@ -542,44 +577,150 @@ export class FastBoatDriftCar {
       this.x -= this.trackProj.rx * side * excess;
       this.z -= this.trackProj.rz * side * excess;
 
-      // Decompose velocity along track tangent & normal -> glance smoothly along guardrail!
+      // Decompose velocity along track tangent & normal -> dramatic realistic crash launch on hard wall hits!
       const vTrackN = this.vx * this.trackProj.rx + this.vz * this.trackProj.rz;
       if (vTrackN * side > 0) {
         const impactSpeed = Math.abs(vTrackN);
+        const totalImpactSpd = Math.hypot(this.vx, this.vz);
         if (impactSpeed > 1.5) {
-          this.guardrailImpact = Math.max(this.guardrailImpact, clamp(impactSpeed / 14, 0.15, 1.0));
+          this.guardrailImpact = Math.max(this.guardrailImpact, clamp(impactSpeed / 12, 0.18, 1.0));
+          this.sparkPulse = Math.max(this.sparkPulse, clamp(impactSpeed / 10, 0.3, 1.0));
         }
-        // Bounce gently inward and scrub a bit of tangent speed
-        const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * 0.88;
-        const bouncedN = -vTrackN * 0.18;
-        this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
-        this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
-        this.yawRate *= 0.4;
+
+        if (impactSpeed >= 5.2 || (impactSpeed >= 3.6 && totalImpactSpd >= 26.0)) {
+          // HARD WALL CRASH -> LAUNCH AIRBORNE, BARREL ROLL & TUMBLE (炒車飛起!)
+          const sev = clamp((impactSpeed - 3.2) / 14.0, 0.35, 1.0);
+          this.crashSeverity = Math.max(this.crashSeverity, sev);
+          const launchVy = clamp(4.6 + impactSpeed * 0.56, 5.0, 13.8);
+          if (this.airVy < launchVy * 0.85) {
+            this.airVy = launchVy;
+          }
+          this.isAirborne = true;
+          this.crashSettleTimer = 0.0;
+
+          // Strong inward rebound + speed energy loss on concrete/steel impact
+          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * (0.76 - sev * 0.22);
+          const bouncedN = -vTrackN * (0.48 + sev * 0.18);
+          this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
+          this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
+
+          // Wild 3D angular tumble (roll away from wall, pitch nose up/over, spin yaw!)
+          this.crashRollVel += side * (4.2 + sev * 7.8);
+          this.crashPitchVel += (2.8 + sev * 5.8) * (vFwd >= 0 ? 1 : -1);
+          this.yawRate += -side * (2.6 + sev * 5.5);
+
+          // Spill Fujiwara water cup violently!
+          this.waterCup.velX += -side * sev * 9.5;
+          this.waterCup.velZ += sev * 7.5;
+          this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - sev * 18.0);
+        } else {
+          // Light-to-medium guardrail scrape: bounce gently inward + small hop if brisk
+          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * 0.88;
+          const bouncedN = -vTrackN * 0.22;
+          this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
+          this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
+          this.yawRate *= 0.45;
+          if (impactSpeed > 2.8 && !this.isAirborne) {
+            this.airVy = Math.max(this.airVy, impactSpeed * 0.45);
+            this.crashRollVel += side * 1.6;
+          }
+        }
       }
 
-      // Gentle wall-glance alignment: if nose/tail hits fence at steep angle, nudge yaw toward parallel so car doesn't wedge!
-      const trackYaw = -Math.atan2(this.trackProj.fx, -this.trackProj.fz);
-      let wallYawErr = trackYaw - this.yaw;
-      while (wallYawErr > Math.PI) wallYawErr -= Math.PI * 2;
-      while (wallYawErr < -Math.PI) wallYawErr += Math.PI * 2;
-      if (Math.abs(wallYawErr) > 0.25 && Math.abs(wallYawErr) < 2.2) {
-        this.yaw += Math.sign(wallYawErr) * Math.min(Math.abs(wallYawErr), 2.8 * dt);
+      // Gentle wall-glance alignment only when grounded (don't suppress airborne spin!)
+      if (!this.isAirborne) {
+        const trackYaw = -Math.atan2(this.trackProj.fx, -this.trackProj.fz);
+        let wallYawErr = trackYaw - this.yaw;
+        while (wallYawErr > Math.PI) wallYawErr -= Math.PI * 2;
+        while (wallYawErr < -Math.PI) wallYawErr += Math.PI * 2;
+        if (Math.abs(wallYawErr) > 0.25 && Math.abs(wallYawErr) < 2.2) {
+          this.yaw += Math.sign(wallYawErr) * Math.min(Math.abs(wallYawErr), 2.8 * dt);
+        }
       }
 
       this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
       this.trackHintIdx = this.trackProj.index;
     }
 
-    // 7. Smooth 3D Road Elevation, Banking, Dynamic Pitch/Roll (Boat-Like Banking Lean!) & Gutter Dip
-    const bankDy = -this.trackProj.lateralOffset * Math.sin(this.trackProj.bank);
-    const targetY = this.trackProj.elevationY + bankDy;
-    this.vy = (targetY - this.y) / dt;
+    // 7. EXACT 3D Road Surface Following (Front/Rear Wheelbase Sampling — NO flat car on steep slopes!)
+    //    + Real 3D Vertical Airborne Gravity, Tarmac Bounce & Smooth Auto-Righting!
+    // Note: trackProj.elevationY ALREADY includes banking (-lat * sin(bank))!
+    const groundY = this.trackProj.elevationY;
+    const prevY = this.y;
+
+    if (this.airHeight > 0 || this.airVy > 0.05) {
+      // Real ballistic gravity arc (snappy -21.5 m/s² for weighty movie-stunt feel!)
+      this.airVy -= 21.5 * dt;
+      this.airHeight += this.airVy * dt;
+      this.crashPitch += this.crashPitchVel * dt;
+      this.crashRoll += this.crashRollVel * dt;
+      // Gentle rotational air drag
+      this.crashPitchVel *= Math.exp(-0.55 * dt);
+      this.crashRollVel *= Math.exp(-0.55 * dt);
+
+      if (this.airHeight <= 0) {
+        this.airHeight = 0;
+        const landSpeed = Math.abs(this.airVy);
+        if (landSpeed > 3.2) {
+          // Heavy tarmac bounce + shower of sparks!
+          this.airVy = landSpeed * 0.36;
+          this.guardrailImpact = Math.max(this.guardrailImpact, clamp(landSpeed / 12, 0.25, 1.0));
+          this.sparkPulse = Math.max(this.sparkPulse, clamp(landSpeed / 9, 0.35, 1.0));
+          this.crashSeverity = Math.max(this.crashSeverity, clamp(landSpeed / 15, 0.2, 0.9));
+          this.crashPitchVel *= 0.55;
+          this.crashRollVel *= 0.55;
+          this.vx *= 0.84;
+          this.vz *= 0.84;
+        } else {
+          this.airVy = 0;
+          this.isAirborne = false;
+        }
+      } else {
+        this.isAirborne = this.airHeight > 0.08;
+      }
+    } else {
+      this.isAirborne = false;
+    }
+
+    // Wrap crash angles into [-PI, PI] and smoothly self-right once landed so car never stays stuck upside-down!
+    while (this.crashPitch > Math.PI) this.crashPitch -= Math.PI * 2;
+    while (this.crashPitch < -Math.PI) this.crashPitch += Math.PI * 2;
+    while (this.crashRoll > Math.PI) this.crashRoll -= Math.PI * 2;
+    while (this.crashRoll < -Math.PI) this.crashRoll += Math.PI * 2;
+
+    if (!this.isAirborne && (Math.abs(this.crashPitch) > 0.01 || Math.abs(this.crashRoll) > 0.01 || Math.abs(this.crashPitchVel) > 0.05 || Math.abs(this.crashRollVel) > 0.05)) {
+      this.crashSettleTimer += dt;
+      // Spring-damper back to upright wheels-down attitude (faster after 0.3s so flipped cars roll upright smoothly!)
+      const kRight = this.crashSettleTimer > 0.30 ? 26.0 : 12.0;
+      const dRight = this.crashSettleTimer > 0.30 ? 9.5 : 6.0;
+      this.crashPitchVel += (-kRight * this.crashPitch - dRight * this.crashPitchVel) * dt;
+      this.crashRollVel += (-kRight * this.crashRoll - dRight * this.crashRollVel) * dt;
+      this.crashPitch += this.crashPitchVel * dt;
+      this.crashRoll += this.crashRollVel * dt;
+      if (Math.abs(this.crashPitch) < 0.015 && Math.abs(this.crashPitchVel) < 0.08) {
+        this.crashPitch = 0;
+        this.crashPitchVel = 0;
+      }
+      if (Math.abs(this.crashRoll) < 0.015 && Math.abs(this.crashRollVel) < 0.08) {
+        this.crashRoll = 0;
+        this.crashRollVel = 0;
+      }
+    }
+
+    // Lift chassis slightly when flipped/rolled so roof doesn't sink below road tarmac!
+    const flipLift = (1 - Math.cos(this.crashRoll)) * 0.42 + (1 - Math.cos(this.crashPitch)) * 0.48;
+    const targetY = groundY + this.airHeight + flipLift;
+    this.vy = (targetY - prevY) / dt;
     this.y = targetY;
 
-    const targetRoadPitch = Math.atan(this.trackProj.grade) * headingAlongRoad;
+    // Sample exact track elevation at front axle (+1.25m) and rear axle (-1.25m) along car's heading
+    // so the car pitch ALWAYS conforms 100% flush to steep climbs, drops, crests & dips!
+    const frontProj = this.track.project(this.x + nFwdX * 1.25, this.z + nFwdZ * 1.25, this.trackHintIdx);
+    const rearProj = this.track.project(this.x - nFwdX * 1.25, this.z - nFwdZ * 1.25, this.trackHintIdx);
+    const exactPitch = Math.atan2(frontProj.elevationY - rearProj.elevationY, 2.5);
     const targetRoadRoll = this.trackProj.bank * headingAlongRoad;
-    this.roadPitch = expDecay(this.roadPitch, targetRoadPitch, 14, dt);
-    this.roadRoll = expDecay(this.roadRoll, targetRoadRoll, 14, dt);
+    this.roadPitch = expDecay(this.roadPitch, exactPitch, 22, dt);
+    this.roadRoll = expDecay(this.roadRoll, targetRoadRoll, 16, dt);
 
     // G-forces (smoothly filtered for HUD, body lean & Fujiwara water cup)
     const rawLongG = (vFwd - prevVFwd) / dt / 9.81;
@@ -604,8 +745,8 @@ export class FastBoatDriftCar {
     this.dynRoll = expDecay(this.dynRoll, targetDynRoll, 9.5, dt);
     this.gutterRoll = expDecay(this.gutterRoll, targetGutterRoll, 12, dt);
 
-    this.pitch = this.roadPitch + this.dynPitch;
-    this.roll = this.roadRoll + this.dynRoll + this.gutterRoll;
+    this.pitch = this.roadPitch + this.dynPitch + this.crashPitch;
+    this.roll = this.roadRoll + this.dynRoll + this.gutterRoll + this.crashRoll;
     [this.qx, this.qy, this.qz, this.qw] = eulerYXZToQuat(this.pitch, this.yaw, this.roll);
 
     // 8. 4A-GE Engine RPM & 5-Speed T50 Gearbox
@@ -832,10 +973,23 @@ export class FastBoatDriftCar {
       this.x -= this.trackProj.rx * side * excess;
       this.z -= this.trackProj.rz * side * excess;
     }
-    this.y = this.trackProj.elevationY;
+    this.y = this.trackProj.elevationY + this.airHeight;
+    this.sparkPulse = Math.max(this.sparkPulse, clamp(intensity, 0.35, 1.0));
+    // Hard high-speed car-to-car smash (e.g. hitting KMB bus / truck / oncoming car!) launches AE86 airborne!
+    if (intensity >= 0.48) {
+      const sev = clamp((intensity - 0.35) / 0.65, 0.35, 1.0);
+      this.crashSeverity = Math.max(this.crashSeverity, sev);
+      this.airVy = Math.max(this.airVy, 4.8 + sev * 7.8);
+      this.isAirborne = true;
+      this.crashSettleTimer = 0;
+      const pushSide = pushX * nRightX + pushZ * nRightZ >= 0 ? -1 : 1;
+      this.crashRollVel += pushSide * (3.8 + sev * 7.2);
+      this.crashPitchVel += 3.2 + sev * 5.2;
+      this.yawRate += -pushSide * (2.5 + sev * 5.0);
+    }
     // Spill a bit of Fujiwara tofu water on contact!
-    this.waterCup.velX += (Math.random() > 0.5 ? 1 : -1) * intensity * 4.5;
-    this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - intensity * 4.2);
+    this.waterCup.velX += (Math.random() > 0.5 ? 1 : -1) * intensity * 5.5;
+    this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - intensity * 6.5);
   }
 
   public getTelemetry(): CarTelemetry {

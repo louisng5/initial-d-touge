@@ -107,6 +107,8 @@ export class TougeActorsManager {
 
   public rival: RivalState | null = null;
   public npcs: NpcCarState[] = [];
+  /** Optional user override for exact NPC traffic count (0..80); null = mode default. */
+  public customNpcCount: number | null = null;
 
   private rivalSpeedProfile: Float32Array = new Float32Array(0);
 
@@ -178,6 +180,22 @@ export class TougeActorsManager {
     this.rivalSpeedProfile = profile;
   }
 
+  public setCustomNpcCount(count: number | null, playerS: number) {
+    this.customNpcCount = count === null ? null : clamp(Math.round(count), 0, 80);
+    this.spawnTraffic(playerS);
+  }
+
+  public getDefaultNpcCount(): number {
+    const mode = getModeConfig(this.modeId);
+    if (!mode.hasTraffic) return 0;
+    const isMultiLaneHighway = this.track.data.roadHalfWidth >= 7.0;
+    if (isMultiLaneHighway) {
+      const isHk = this.mapId === 'lungcheung';
+      return mode.denseTraffic ? (isHk ? 38 : 42) : (isHk ? 22 : 24);
+    }
+    return mode.denseTraffic ? 26 : 14;
+  }
+
   public reset(playerS: number) {
     const mode = getModeConfig(this.modeId);
     this.nearMissCount = 0;
@@ -222,133 +240,139 @@ export class TougeActorsManager {
       this.rival = null;
     }
 
-    // 2. Spawn NPC Traffic:
-    // - Wide 3-lane HK Expressway (lungcheung, rw ~7.5m): 36 dense HK Red Taxis, Minibuses, KMB Double-Decker Buses & cars!
-    // - Wide 4-lane Tokyo Wangan Expressway (rw >= 8.5m): 42 dense multi-lane forward highway cars & box trucks!
-    // - 2-lane Touge Mountain: 14 standard (or 26 dense in highway-rush) bidirectional Japanese left-hand traffic!
+    // 2. Spawn NPC Traffic (mode default or user-chosen count 0..80!)
+    this.spawnTraffic(startS);
+  }
+
+  private spawnTraffic(playerS: number) {
+    const mode = getModeConfig(this.modeId);
+    const rw = this.track.data.roadHalfWidth;
+    const startS = Math.max(this.track.data.startS, playerS);
+    const desiredCount = this.customNpcCount !== null ? this.customNpcCount : this.getDefaultNpcCount();
+
     this.npcs = [];
-    if (mode.hasTraffic) {
-      const finishS = this.track.data.finishS;
-      const isMultiLaneHighway = rw >= 7.0;
+    if (desiredCount <= 0) return;
 
-      if (isMultiLaneHighway) {
-        const isHk = this.mapId === 'lungcheung';
-        const lanes = isHk
-          ? [-rw * 0.66, 0.0, rw * 0.66] // Authentic 3-lane HK Lung Cheung Road!
-          : [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74]; // 4-lane Wangan Expressway!
-        const nLanes = lanes.length;
-        const laneBaseKmh = isHk ? [64, 86, 108] : [68, 86, 104, 122];
-        const count = mode.denseTraffic ? (isHk ? 38 : 42) : (isHk ? 22 : 24);
-        const packSpan = Math.min(finishS - startS - 140, 1350);
-        const step = packSpan / count;
+    const finishS = this.track.data.finishS;
+    const isMultiLaneHighway = rw >= 7.0;
 
-        for (let i = 0; i < count; i++) {
-          let laneIdx = (i * 3 + (i >> 2)) % nLanes;
-          const s = clamp(startS + 95 + i * step + ((i * 19) % 18), startS + 90, finishS - 90);
-          if (this.wouldBlockAllLanes(s, laneIdx, -1, nLanes)) {
-            laneIdx = (laneIdx + 1) % nLanes;
-          }
-          const laneLat = lanes[laneIdx];
-          let style = isHk
-            ? HK_HIGHWAY_STYLES[i % HK_HIGHWAY_STYLES.length]
-            : HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
-          // Heavy buses & box trucks stick to the left/middle lanes like real Hong Kong & Tokyo expressways!
-          if ((style === 'box-truck' || style === 'hk-bus') && laneIdx >= nLanes - 1) {
-            style = isHk ? 'hk-taxi' : 'sedan';
-          }
-          const color =
-            style === 'hk-taxi'
-              ? 0xdc2626
+    if (isMultiLaneHighway) {
+      const isHk = this.mapId === 'lungcheung';
+      const lanes = isHk
+        ? [-rw * 0.66, 0.0, rw * 0.66] // Authentic 3-lane HK Lung Cheung Road!
+        : [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74]; // 4-lane Wangan Expressway!
+      const nLanes = lanes.length;
+      const laneBaseKmh = isHk ? [64, 86, 108] : [68, 86, 104, 122];
+      const count = desiredCount;
+      const maxSpan = Math.max(220, finishS - startS - 110);
+      const packSpan = Math.min(maxSpan, Math.max(1100, count * (mode.denseTraffic ? 30 : 38)));
+      const step = packSpan / Math.max(1, count);
+
+      for (let i = 0; i < count; i++) {
+        let laneIdx = (i * 3 + (i >> 2)) % nLanes;
+        const s = clamp(startS + 75 + i * step + ((i * 19) % 16), startS + 70, finishS - 75);
+        if (this.wouldBlockAllLanes(s, laneIdx, -1, nLanes)) {
+          laneIdx = (laneIdx + 1) % nLanes;
+        }
+        const laneLat = lanes[laneIdx];
+        let style = isHk
+          ? HK_HIGHWAY_STYLES[i % HK_HIGHWAY_STYLES.length]
+          : HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
+        if ((style === 'box-truck' || style === 'hk-bus') && laneIdx >= nLanes - 1) {
+          style = isHk ? 'hk-taxi' : 'sedan';
+        }
+        const color =
+          style === 'hk-taxi'
+            ? 0xdc2626
+            : style === 'hk-minibus'
+              ? 0xfef3c7
+              : style === 'hk-bus'
+                ? 0xd9b978
+                : style === 'box-truck'
+                  ? 0xe5e7eb
+                  : NPC_COLORS[(i * 5 + 1) % NPC_COLORS.length];
+        const cruiseKmh = laneBaseKmh[laneIdx] + ((i % 3) - 1) * 6;
+        const halfWidth =
+          style === 'hk-bus' ? 1.08 : style === 'box-truck' ? 1.02 : style === 'kei-van' ? 0.78 : 0.86;
+        const halfLength =
+          style === 'hk-bus'
+            ? 4.55
+            : style === 'box-truck'
+              ? 3.15
               : style === 'hk-minibus'
-                ? 0xfef3c7
-                : style === 'hk-bus'
-                  ? 0xd9b978
-                  : style === 'box-truck'
-                    ? 0xe5e7eb
-                    : NPC_COLORS[(i * 5 + 1) % NPC_COLORS.length];
-          const cruiseKmh = laneBaseKmh[laneIdx] + ((i % 3) - 1) * 6;
-          const halfWidth =
-            style === 'hk-bus' ? 1.08 : style === 'box-truck' ? 1.02 : style === 'kei-van' ? 0.78 : 0.86;
-          const halfLength =
-            style === 'hk-bus'
-              ? 4.55
-              : style === 'box-truck'
-                ? 3.15
-                : style === 'hk-minibus'
-                  ? 2.75
-                  : style === 'kei-van'
-                    ? 1.85
-                    : style === 'hatch'
-                      ? 1.98
-                      : 2.18;
+                ? 2.75
+                : style === 'kei-van'
+                  ? 1.85
+                  : style === 'hatch'
+                    ? 1.98
+                    : 2.18;
 
-          const p = this.track.sampleAtS(s);
-          const yaw = -Math.atan2(p.fx, -p.fz);
-          this.npcs.push({
-            id: i + 1,
-            style,
-            color,
-            direction: 1,
-            laneIdx,
-            s,
-            lat: laneLat,
-            cruiseSpeed: cruiseKmh / 3.6,
-            speed: cruiseKmh / 3.6,
-            halfWidth,
-            halfLength,
-            x: p.centerX + p.rx * laneLat,
-            y: p.elevationY,
-            z: p.centerZ + p.rz * laneLat,
-            yaw,
-            pitch: Math.atan(p.grade),
-            roll: p.bank,
-            hitCooldown: 0,
-            nearMissAwarded: false,
-            wheelSpin: 0,
-          });
-        }
-      } else {
-        const span = Math.max(400, finishS - startS - 180);
-        const count = mode.denseTraffic ? 26 : 14;
-        const step = span / count;
+        const p = this.track.sampleAtS(s);
+        const yaw = -Math.atan2(p.fx, -p.fz);
+        this.npcs.push({
+          id: i + 1,
+          style,
+          color,
+          direction: 1,
+          laneIdx,
+          s,
+          lat: laneLat,
+          cruiseSpeed: cruiseKmh / 3.6,
+          speed: cruiseKmh / 3.6,
+          halfWidth,
+          halfLength,
+          x: p.centerX + p.rx * laneLat,
+          y: p.elevationY,
+          z: p.centerZ + p.rz * laneLat,
+          yaw,
+          pitch: Math.atan(p.grade),
+          roll: p.bank,
+          hitCooldown: 0,
+          nearMissAwarded: false,
+          wheelSpin: 0,
+        });
+      }
+    } else {
+      const span = Math.max(400, finishS - startS - 180);
+      const count = desiredCount;
+      const step = span / Math.max(1, count);
 
-        for (let i = 0; i < count; i++) {
-          const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
-          const s = clamp(startS + 115 + i * step + (i % 3) * 12, startS + 105, finishS - 75);
-          const laneIdx = dir === 1 ? 0 : 1;
-          const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
-          const style = NPC_STYLES[i % NPC_STYLES.length];
-          const color = NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
-          const cruiseKmh = dir === 1 ? 40 + (i % 4) * 5 : 46 + (i % 4) * 5;
-          const halfWidth = style === 'kei-van' ? 0.78 : 0.85;
-          const halfLength = style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+      for (let i = 0; i < count; i++) {
+        const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
+        const s = clamp(startS + 100 + i * step + (i % 3) * 10, startS + 90, finishS - 75);
+        const laneIdx = dir === 1 ? 0 : 1;
+        const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
+        const style = NPC_STYLES[i % NPC_STYLES.length];
+        const color = NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
+        const cruiseKmh = dir === 1 ? 40 + (i % 4) * 5 : 46 + (i % 4) * 5;
+        const halfWidth = style === 'kei-van' ? 0.78 : 0.85;
+        const halfLength = style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
 
-          const p = this.track.sampleAtS(s);
-          const baseYaw = -Math.atan2(p.fx, -p.fz);
-          const yaw = dir === 1 ? baseYaw : baseYaw + Math.PI;
-          this.npcs.push({
-            id: i + 1,
-            style,
-            color,
-            direction: dir,
-            laneIdx,
-            s,
-            lat: laneLat,
-            cruiseSpeed: cruiseKmh / 3.6,
-            speed: cruiseKmh / 3.6,
-            halfWidth,
-            halfLength,
-            x: p.centerX + p.rx * laneLat,
-            y: p.elevationY,
-            z: p.centerZ + p.rz * laneLat,
-            yaw,
-            pitch: dir === 1 ? Math.atan(p.grade) : -Math.atan(p.grade),
-            roll: dir === 1 ? p.bank : -p.bank,
-            hitCooldown: 0,
-            nearMissAwarded: false,
-            wheelSpin: 0,
-          });
-        }
+        const p = this.track.sampleAtS(s);
+        const baseYaw = -Math.atan2(p.fx, -p.fz);
+        const yaw = dir === 1 ? baseYaw : baseYaw + Math.PI;
+        this.npcs.push({
+          id: i + 1,
+          style,
+          color,
+          direction: dir,
+          laneIdx,
+          s,
+          lat: laneLat,
+          cruiseSpeed: cruiseKmh / 3.6,
+          speed: cruiseKmh / 3.6,
+          halfWidth,
+          halfLength,
+          x: p.centerX + p.rx * laneLat,
+          y: p.elevationY,
+          z: p.centerZ + p.rz * laneLat,
+          yaw,
+          pitch: dir === 1 ? Math.atan(p.grade) : -Math.atan(p.grade),
+          roll: dir === 1 ? p.bank : -p.bank,
+          hitCooldown: 0,
+          nearMissAwarded: false,
+          wheelSpin: 0,
+        });
       }
     }
   }
@@ -723,7 +747,7 @@ export class TougeActorsManager {
     return {
       modeId: this.modeId,
       hasRival: mode.hasRival && this.rival !== null,
-      hasTraffic: mode.hasTraffic,
+      hasTraffic: this.npcs.length > 0,
       rivalName: this.rival ? this.rival.profile.driverZh : '',
       rivalCar: this.rival ? this.rival.profile.carName : '',
       rivalTeam: this.rival ? this.rival.profile.teamName : '',

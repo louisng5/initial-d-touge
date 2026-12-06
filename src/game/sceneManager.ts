@@ -441,8 +441,14 @@ export class TougeSceneManager {
     const fwdX = -Math.sin(car.yaw);
     const fwdZ = -Math.cos(car.yaw);
     this.camYawSmooth = car.yaw;
-    this.camPosSmooth.set(car.x - fwdX * 6.5, car.y + 2.85, car.z - fwdZ * 6.5);
-    this.camLookSmooth.set(car.x + fwdX * 8, car.y + 1.25, car.z + fwdZ * 8);
+    const camX = car.x - fwdX * 6.5;
+    const camZ = car.z - fwdZ * 6.5;
+    const camGround = car.track.project(camX, camZ, car.trackProj.index);
+    const lookX = car.x + fwdX * 9.0;
+    const lookZ = car.z + fwdZ * 9.0;
+    const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
+    this.camPosSmooth.set(camX, Math.max(car.y + 2.65, camGround.elevationY + 2.45), camZ);
+    this.camLookSmooth.set(lookX, Math.max(car.y + 1.15, lookGround.elevationY + 1.25), lookZ);
   }
 
   public getExhaustWorldPosition(): THREE.Vector3 | null {
@@ -562,46 +568,83 @@ export class TougeSceneManager {
       this.camera.updateProjectionMatrix();
     }
 
+    // Impact camera shake when smashing walls or flying airborne!
+    const shakeAmt = Math.max(car.guardrailImpact * 0.22, car.crashSeverity * 0.34);
+    const shakeX = shakeAmt > 0.01 ? (Math.random() - 0.5) * shakeAmt : 0;
+    const shakeY = shakeAmt > 0.01 ? (Math.random() - 0.5) * shakeAmt : 0;
+
     if (this.cameraMode === 'chase' || this.cameraMode === 'close') {
-      const dist = this.cameraMode === 'chase' ? 6.1 : 4.4;
-      const height = this.cameraMode === 'chase' ? 2.60 : 2.00;
-      this.desiredPosScratch.set(
-        car.x - cFwdX * dist,
-        car.y + height - car.roadPitch * 2.5,
-        car.z - cFwdZ * dist
+      // Pull back slightly when car launches airborne so you see the full flip & tumble cinematically!
+      const airPull = Math.min(3.0, car.airHeight * 0.65);
+      const dist = (this.cameraMode === 'chase' ? 6.1 : 4.4) + airPull;
+      const height = (this.cameraMode === 'chase' ? 2.55 : 1.98) + car.airHeight * 0.25;
+
+      const desiredCamX = car.x - cFwdX * dist;
+      const desiredCamZ = car.z - cFwdZ * dist;
+      const desiredLookX = car.x + cFwdX * 10.5;
+      const desiredLookZ = car.z + cFwdZ * 10.5;
+
+      // Sample ACTUAL road surface elevation at camera position & 10.5m ahead!
+      // Camera now follows steep climbs/downhills accurately and can NEVER clip underground!
+      const camGround = car.track.project(desiredCamX, desiredCamZ, car.trackProj.index);
+      const lookGround = car.track.project(desiredLookX, desiredLookZ, car.trackProj.index);
+
+      const slopeCamY = Math.max(
+        camGround.elevationY + height,
+        car.y + height - Math.sin(car.roadPitch) * dist
       );
-      this.desiredLookScratch.set(
-        car.x + cFwdX * 9.0,
-        car.y + 1.10 + car.roadPitch * 4.0,
-        car.z + cFwdZ * 9.0
-      );
+      const slopeLookY = car.isAirborne
+        ? car.y + 0.65
+        : Math.max(lookGround.elevationY + 1.15, car.y + 1.05 + Math.sin(car.roadPitch) * 10.5);
+
+      this.desiredPosScratch.set(desiredCamX, slopeCamY, desiredCamZ);
+      this.desiredLookScratch.set(desiredLookX, slopeLookY, desiredLookZ);
+
       const posAlpha = 1 - Math.exp(-16 * dt);
       const lookAlpha = 1 - Math.exp(-18 * dt);
       this.camPosSmooth.lerp(this.desiredPosScratch, posAlpha);
       this.camLookSmooth.lerp(this.desiredLookScratch, lookAlpha);
-      this.camera.position.copy(this.camPosSmooth);
+
+      // Hard anti-underground floor clamp after lerp smoothing!
+      const actualGround = car.track.project(this.camPosSmooth.x, this.camPosSmooth.z, car.trackProj.index);
+      const minSafeY = actualGround.elevationY + 1.45;
+      if (this.camPosSmooth.y < minSafeY) {
+        this.camPosSmooth.y = minSafeY;
+      }
+
+      this.camera.position.set(
+        this.camPosSmooth.x + shakeX,
+        this.camPosSmooth.y + shakeY,
+        this.camPosSmooth.z
+      );
       this.camera.lookAt(this.camLookSmooth);
     } else if (this.cameraMode === 'hood') {
+      const lookX = car.x + carFwdX * 24;
+      const lookZ = car.z + carFwdZ * 24;
+      const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 0.25,
-        car.y + 1.18,
+        car.x + carFwdX * 0.25 + shakeX * 0.4,
+        car.y + 1.18 + shakeY * 0.4,
         car.z + carFwdZ * 0.25
       );
       this.camera.lookAt(
-        car.x + carFwdX * 24,
-        car.y + 1.00 + car.roadPitch * 18,
-        car.z + carFwdZ * 24
+        lookX,
+        Math.max(lookGround.elevationY + 1.0, car.y + 1.00 + Math.sin(car.pitch) * 24),
+        lookZ
       );
     } else {
+      const lookX = car.x + carFwdX * 26;
+      const lookZ = car.z + carFwdZ * 26;
+      const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 1.95,
-        car.y + 0.58,
+        car.x + carFwdX * 1.95 + shakeX * 0.35,
+        car.y + 0.58 + shakeY * 0.35,
         car.z + carFwdZ * 1.95
       );
       this.camera.lookAt(
-        car.x + carFwdX * 26,
-        car.y + 0.58 + car.roadPitch * 18,
-        car.z + carFwdZ * 26
+        lookX,
+        Math.max(lookGround.elevationY + 0.58, car.y + 0.58 + Math.sin(car.pitch) * 26),
+        lookZ
       );
     }
 
