@@ -577,52 +577,63 @@ export class FastBoatDriftCar {
       this.x -= this.trackProj.rx * side * excess;
       this.z -= this.trackProj.rz * side * excess;
 
-      // Decompose velocity along track tangent & normal -> dramatic realistic crash launch on hard wall hits!
+      // Decompose velocity along track tangent & normal -> TRUE SPEED-PROPORTIONAL crash physics!
+      // 50 km/h = realistic bumper scrape; 110 km/h = hop & roll; 200+ km/h = catastrophic sky-launch!
       const vTrackN = this.vx * this.trackProj.rx + this.vz * this.trackProj.rz;
       if (vTrackN * side > 0) {
         const impactSpeed = Math.abs(vTrackN);
         const totalImpactSpd = Math.hypot(this.vx, this.vz);
+        const normalKmh = impactSpeed * 3.6;
+        const totalKmh = totalImpactSpd * 3.6;
+        // Effective crash energy speed (km/h): scales smoothly from gentle 40 km/h scrape to 240 km/h mega-wreck!
+        const crashKmh = normalKmh + totalKmh * 0.28;
+
         if (impactSpeed > 1.5) {
-          this.guardrailImpact = Math.max(this.guardrailImpact, clamp(impactSpeed / 12, 0.18, 1.0));
-          this.sparkPulse = Math.max(this.sparkPulse, clamp(impactSpeed / 10, 0.3, 1.0));
+          this.guardrailImpact = Math.max(this.guardrailImpact, clamp(crashKmh / 140, 0.12, 1.0));
+          this.sparkPulse = Math.max(this.sparkPulse, clamp(crashKmh / 110, 0.2, 1.0));
         }
 
-        if (impactSpeed >= 5.2 || (impactSpeed >= 3.6 && totalImpactSpd >= 26.0)) {
-          // HARD WALL CRASH -> LAUNCH AIRBORNE, BARREL ROLL & TUMBLE (炒車飛起!)
-          const sev = clamp((impactSpeed - 3.2) / 14.0, 0.35, 1.0);
+        if (crashKmh >= 78 && impactSpeed >= 4.2) {
+          // QUADRATIC KINETIC ENERGY SCALING (E ~ v^2):
+          // ~85 km/h -> u~0.10 -> small 0.3m hop & tip;
+          // ~130 km/h -> u~0.42 -> 1.5m launch & roll;
+          // ~200 km/h -> u~0.95 -> 9-12m Hollywood sky-launch & multi-flip!
+          const u = clamp((crashKmh - 72) / 135, 0.05, 1.25);
+          const u2 = u * u;
+          const sev = clamp(u, 0.15, 1.0);
           this.crashSeverity = Math.max(this.crashSeverity, sev);
-          const launchVy = clamp(4.6 + impactSpeed * 0.56, 5.0, 13.8);
+
+          const launchVy = clamp(2.4 + u2 * 21.5, 2.5, 24.0);
           if (this.airVy < launchVy * 0.85) {
             this.airVy = launchVy;
           }
           this.isAirborne = true;
           this.crashSettleTimer = 0.0;
 
-          // Strong inward rebound + speed energy loss on concrete/steel impact
-          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * (0.76 - sev * 0.22);
-          const bouncedN = -vTrackN * (0.48 + sev * 0.18);
+          // Strong inward rebound & energy dissipation scaled by speed
+          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * (0.84 - sev * 0.26);
+          const bouncedN = -vTrackN * (0.34 + sev * 0.28);
           this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
           this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
 
-          // Wild 3D angular tumble (roll away from wall, pitch nose up/over, spin yaw!)
-          this.crashRollVel += side * (4.2 + sev * 7.8);
-          this.crashPitchVel += (2.8 + sev * 5.8) * (vFwd >= 0 ? 1 : -1);
-          this.yawRate += -side * (2.6 + sev * 5.5);
+          // Proportional 3D angular tumble (barely tips at 85 km/h; insane multi-roll at 200 km/h!)
+          this.crashRollVel += side * (1.6 + u * 13.0);
+          this.crashPitchVel += (1.1 + u * 10.5) * (vFwd >= 0 ? 1 : -1);
+          this.yawRate += -side * (1.2 + u * 9.5);
 
-          // Spill Fujiwara water cup violently!
-          this.waterCup.velX += -side * sev * 9.5;
-          this.waterCup.velZ += sev * 7.5;
-          this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - sev * 18.0);
+          // Spill Fujiwara water cup proportional to crash energy!
+          this.waterCup.velX += -side * (2.5 + u * 10.0);
+          this.waterCup.velZ += 2.0 + u * 8.0;
+          this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - (4.0 + u * 26.0));
         } else {
-          // Light-to-medium guardrail scrape: bounce gently inward + small hop if brisk
-          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * 0.88;
+          // Low-speed (< ~55-65 km/h) realistic fender scrape: stays grounded with minor jolt!
+          const vTrackT = (this.vx * this.trackProj.fx + this.vz * this.trackProj.fz) * 0.89;
           const bouncedN = -vTrackN * 0.22;
           this.vx = this.trackProj.fx * vTrackT + this.trackProj.rx * bouncedN;
           this.vz = this.trackProj.fz * vTrackT + this.trackProj.rz * bouncedN;
           this.yawRate *= 0.45;
-          if (impactSpeed > 2.8 && !this.isAirborne) {
-            this.airVy = Math.max(this.airVy, impactSpeed * 0.45);
-            this.crashRollVel += side * 1.6;
+          if (impactSpeed > 2.2) {
+            this.crashRollVel += side * clamp(impactSpeed * 0.16, 0.2, 0.85);
           }
         }
       }
@@ -949,14 +960,23 @@ export class FastBoatDriftCar {
   }
 
   /**
-   * Apply a clean elastic car-to-car bump from Rival or NPC traffic, clamped strictly inside track guardrails!
+   * Apply a realistic speed-proportional car-to-car collision from Rival or NPC traffic,
+   * clamped strictly inside track guardrails!
+   * @param relImpactKmh Relative closing speed in km/h (50 km/h = bump; 120 km/h = flip; 200 km/h = mega-launch!)
    */
-  public applyExternalCollision(pushX: number, pushZ: number, dvx: number, dvz: number, intensity: number) {
+  public applyExternalCollision(
+    pushX: number,
+    pushZ: number,
+    dvx: number,
+    dvz: number,
+    intensity: number,
+    relImpactKmh = 60
+  ) {
     this.x += pushX;
     this.z += pushZ;
     this.vx += dvx;
     this.vz += dvz;
-    this.guardrailImpact = Math.max(this.guardrailImpact, clamp(intensity, 0.2, 1.0));
+    this.guardrailImpact = Math.max(this.guardrailImpact, clamp(intensity, 0.15, 1.0));
     // Re-clamp inside guardrails so car-to-car rubbing can never push player outside the fence!
     this.trackProj = this.track.project(this.x, this.z, this.trackHintIdx);
     this.trackHintIdx = this.trackProj.index;
@@ -974,22 +994,30 @@ export class FastBoatDriftCar {
       this.z -= this.trackProj.rz * side * excess;
     }
     this.y = this.trackProj.elevationY + this.airHeight;
-    this.sparkPulse = Math.max(this.sparkPulse, clamp(intensity, 0.35, 1.0));
-    // Hard high-speed car-to-car smash (e.g. hitting KMB bus / truck / oncoming car!) launches AE86 airborne!
-    if (intensity >= 0.48) {
-      const sev = clamp((intensity - 0.35) / 0.65, 0.35, 1.0);
-      this.crashSeverity = Math.max(this.crashSeverity, sev);
-      this.airVy = Math.max(this.airVy, 4.8 + sev * 7.8);
+    this.sparkPulse = Math.max(this.sparkPulse, clamp(relImpactKmh / 100, 0.25, 1.0));
+
+    // Speed-proportional airborne launch on hard car-to-car smash!
+    // < 65 km/h relative impact -> stays grounded (just shoves & jolts);
+    // 100..220 km/h relative impact -> quadratic launch 0.6m .. 12m into the sky!
+    if (relImpactKmh >= 65) {
+      const u = clamp((relImpactKmh - 60) / 140, 0.06, 1.25);
+      const u2 = u * u;
+      this.crashSeverity = Math.max(this.crashSeverity, clamp(u, 0.2, 1.0));
+      const launchVy = clamp(2.2 + u2 * 20.5, 2.4, 23.0);
+      this.airVy = Math.max(this.airVy, launchVy);
       this.isAirborne = true;
       this.crashSettleTimer = 0;
       const pushSide = pushX * nRightX + pushZ * nRightZ >= 0 ? -1 : 1;
-      this.crashRollVel += pushSide * (3.8 + sev * 7.2);
-      this.crashPitchVel += 3.2 + sev * 5.2;
-      this.yawRate += -pushSide * (2.5 + sev * 5.0);
+      this.crashRollVel += pushSide * (1.8 + u * 12.5);
+      this.crashPitchVel += 1.5 + u * 10.0;
+      this.yawRate += -pushSide * (1.4 + u * 8.5);
+    } else if (relImpactKmh > 25) {
+      const pushSide = pushX * nRightX + pushZ * nRightZ >= 0 ? -1 : 1;
+      this.crashRollVel += pushSide * clamp((relImpactKmh - 25) * 0.025, 0.15, 0.9);
     }
-    // Spill a bit of Fujiwara tofu water on contact!
-    this.waterCup.velX += (Math.random() > 0.5 ? 1 : -1) * intensity * 5.5;
-    this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - intensity * 6.5);
+    // Spill Fujiwara tofu water proportional to crash energy!
+    this.waterCup.velX += (Math.random() > 0.5 ? 1 : -1) * clamp(relImpactKmh / 25, 1.0, 9.0);
+    this.waterCup.waterLevel = Math.max(0, this.waterCup.waterLevel - clamp(relImpactKmh * 0.12, 2.0, 25.0));
   }
 
   public getTelemetry(): CarTelemetry {

@@ -179,6 +179,27 @@ export class DriftVFX {
     }
   }
 
+  public spawnSparksAt(x: number, y: number, z: number, intensity: number) {
+    const toSpawn = Math.min(12, Math.max(3, Math.ceil(intensity * 10)));
+    for (let s = 0; s < toSpawn; s++) {
+      const sp = this.sparkPool[this.sparkCursor];
+      this.sparkCursor = (this.sparkCursor + 1) % this.maxSparks;
+      if (!sp.alive) this.activeSparkCount++;
+      sp.alive = true;
+      sp.age = 0;
+      sp.maxAge = 0.28 + Math.random() * 0.38;
+      sp.x = x + (Math.random() - 0.5) * 1.4;
+      sp.y = y + Math.random() * 0.7;
+      sp.z = z + (Math.random() - 0.5) * 2.0;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 4.5 + Math.random() * (8.0 + intensity * 9.0);
+      sp.vx = Math.cos(ang) * spd;
+      sp.vy = 2.8 + Math.random() * (5.5 + intensity * 6.0);
+      sp.vz = Math.sin(ang) * spd;
+      this.sparkDirty = true;
+    }
+  }
+
   public update(
     dt: number,
     wheels: WheelState[],

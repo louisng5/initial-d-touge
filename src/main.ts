@@ -454,6 +454,9 @@ async function bootstrap() {
     const tel = car.getTelemetry();
     const actorsSnap = actors.getHudSnapshot(car);
 
+    for (const ev of actors.npcSparkEvents) {
+      vfx.spawnSparksAt(ev.x, ev.y, ev.z, ev.intensity);
+    }
     actorsRenderer.update(actors, car.x, car.z, now * 0.001);
     sceneMgr.update(dt, car, controls.brake);
     vfx.update(

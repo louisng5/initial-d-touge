@@ -203,5 +203,29 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     expect(actors.npcs.length).toBe(60);
     actors.setCustomNpcCount(null, player.trackProj.s);
     expect(actors.npcs.length).toBe(38);
+
+    // High-speed collision launches BOTH player AND struck NPC car airborne in 3D tumble!
+    const targetNpc = actors.npcs.find((n) => n.style === 'hk-taxi') ?? actors.npcs[0];
+    const pNpc = track.sampleAtS(targetNpc.s - 3.5);
+    const roadYaw = -Math.atan2(pNpc.fx, -pNpc.fz);
+    // Ram the HK Red Taxi from behind at 200 km/h!
+    player.setWorldPose(
+      pNpc.centerX + pNpc.rx * targetNpc.lat,
+      pNpc.elevationY,
+      pNpc.centerZ + pNpc.rz * targetNpc.lat,
+      roadYaw,
+      pNpc.fx * (200 / 3.6),
+      pNpc.fz * (200 / 3.6)
+    );
+    let peakNpcAir = 0;
+    let npcWentCrashed = false;
+    for (let i = 0; i < 60; i++) {
+      player.update(1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      actors.update(1 / 60, player, true);
+      if (targetNpc.crashed) npcWentCrashed = true;
+      peakNpcAir = Math.max(peakNpcAir, targetNpc.airHeight);
+    }
+    expect(npcWentCrashed).toBe(true);
+    expect(peakNpcAir).toBeGreaterThan(0.8);
   });
 });

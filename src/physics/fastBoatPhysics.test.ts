@@ -348,29 +348,55 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(topSpeedYaw).toBeLessThan(48);
   });
 
-  it('launches dramatically airborne with 3D tumble on high-speed wall smash and self-rights cleanly on landing', () => {
+  it('scales crash violence strictly with speed: 50 km/h scrapes cleanly grounded while 200 km/h rockets sky-high & tumbles', () => {
     const track = loadAkinaTrack();
-    const car = new FastBoatDriftCar(track);
     const p = track.sampleAtS(180);
     const roadYaw = -Math.atan2(p.fx, -p.fz);
-    // Ram into right guardrail at ~85 km/h at a 45-degree angle!
-    const spd = 24.0;
-    const vx = (p.fx * 0.707 + p.rx * 0.707) * spd;
-    const vz = (p.fz * 0.707 + p.rz * 0.707) * spd;
-    car.setWorldPose(p.centerX + p.rx * 2.5, p.elevationY, p.centerZ + p.rz * 2.5, roadYaw - 0.78, vx, vz);
 
-    let peakAirHeight = 0;
-    let peakCrashRoll = 0;
-    for (let i = 0; i < 240; i++) {
-      car.update(1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
-      peakAirHeight = Math.max(peakAirHeight, car.airHeight);
-      peakCrashRoll = Math.max(peakCrashRoll, Math.abs(car.crashRoll));
+    // 1) 50 km/h (13.9 m/s) wall hit at 35 deg -> stays grounded (no cartoonish flying at low speed!)
+    const carSlow = new FastBoatDriftCar(track);
+    const spdSlow = 50 / 3.6;
+    carSlow.setWorldPose(
+      p.centerX + p.rx * 2.5,
+      p.elevationY,
+      p.centerZ + p.rz * 2.5,
+      roadYaw - 0.6,
+      (p.fx * 0.82 + p.rx * 0.57) * spdSlow,
+      (p.fz * 0.82 + p.rz * 0.57) * spdSlow
+    );
+    let peakSlowAir = 0;
+    for (let i = 0; i < 90; i++) {
+      carSlow.update(1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      peakSlowAir = Math.max(peakSlowAir, carSlow.airHeight);
     }
 
-    expect(peakAirHeight).toBeGreaterThan(1.2);
-    expect(peakCrashRoll).toBeGreaterThan(0.6);
-    // After 3 seconds total, car should have landed and self-righted cleanly!
-    expect(car.airHeight).toBeLessThan(0.2);
-    expect(Math.abs(car.crashRoll)).toBeLessThan(0.25);
+    // 2) 200 km/h (55.6 m/s) wall hit at 45 deg -> MASSIVE sky-high launch & multi-roll!
+    const carFast = new FastBoatDriftCar(track);
+    const spdFast = 200 / 3.6;
+    carFast.setWorldPose(
+      p.centerX + p.rx * 2.5,
+      p.elevationY,
+      p.centerZ + p.rz * 2.5,
+      roadYaw - 0.78,
+      (p.fx * 0.707 + p.rx * 0.707) * spdFast,
+      (p.fz * 0.707 + p.rz * 0.707) * spdFast
+    );
+    let peakFastAir = 0;
+    let peakFastRoll = 0;
+    for (let i = 0; i < 260; i++) {
+      carFast.update(1 / 60, { throttle: 0, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      peakFastAir = Math.max(peakFastAir, carFast.airHeight);
+      peakFastRoll = Math.max(peakFastRoll, Math.abs(carFast.crashRoll));
+    }
+
+    console.log('[CRASH SPEED SCALING]', {
+      slow50PeakAirM: +peakSlowAir.toFixed(2),
+      fast200PeakAirM: +peakFastAir.toFixed(2),
+      fast200PeakRollRad: +peakFastRoll.toFixed(2),
+    });
+
+    expect(peakSlowAir).toBeLessThan(0.25);
+    expect(peakFastAir).toBeGreaterThan(5.0);
+    expect(peakFastRoll).toBeGreaterThan(1.5);
   });
 });

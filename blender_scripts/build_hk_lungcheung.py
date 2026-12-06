@@ -163,19 +163,29 @@ class SpatialGrid2D:
 
 
 def section_name_for_lon(lon):
-    if lon < 114.156:
-        return "呈祥道 Ching Cheung Climb"
-    if lon < 114.165:
+    if lon < 114.142:
+        return "葵涌道 / 荔景 Kwai Chung Rd"
+    if lon < 114.151:
+        return "美孚 / 荔枝角 Mei Foo"
+    if lon < 114.158:
+        return "呈祥道上斜 Ching Cheung Climb"
+    if lon < 114.167:
         return "蝴蝶谷 / 畢架山段 Beacon Hill"
-    if lon < 114.174:
+    if lon < 114.175:
         return "豐力樓 / 龍翔道觀景台 Lookout"
-    if lon < 114.183:
+    if lon < 114.184:
         return "天馬苑 / 獅子山隧道口 Lion Rock"
-    if lon < 114.192:
+    if lon < 114.193:
         return "黃大仙中心 Wong Tai Sin"
-    if lon < 114.200:
+    if lon < 114.202:
         return "荷里活廣場 / 鑽石山 Diamond Hill"
-    return "彩虹邨 / 彩虹交匯處 Choi Hung"
+    if lon < 114.210:
+        return "彩虹邨 / 彩虹交匯處 Choi Hung"
+    if lon < 114.218:
+        return "九龍灣 / 德福廣場 Kowloon Bay"
+    if lon < 114.225:
+        return "牛頭角 觀塘道 Ngau Tau Kok"
+    return "觀塘 apm / 藍田終點 Kwun Tong"
 
 
 def build_real_spline(real_data):
@@ -218,7 +228,7 @@ def build_real_spline(real_data):
         })
 
     total_len = raw_xy[-1]["s"]
-    ds = 2.0
+    ds = 2.5
     n_out = int(total_len / ds) + 1
 
     resampled = []
@@ -652,11 +662,13 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                 s0 / 10.0, 0.0, s1 / 10.0, wall_h / 10.0,
             )
 
-        # C. Iconic Hong Kong Curved Acoustic Noise Barriers (隔音屏障) along Wong Tai Sin / Diamond Hill / Choi Hung!
+        # C. Iconic Hong Kong Curved Acoustic Noise Barriers (隔音屏障) along residential estates!
         in_noise_zone = (
+            (114.136 < lon < 114.144) or
             (114.184 < lon < 114.191) or
             (114.195 < lon < 114.200) or
-            (114.203 < lon < 114.207)
+            (114.203 < lon < 114.207) or
+            (114.214 < lon < 114.221)
         )
         if in_noise_zone:
             # Blue-tinted translucent semi-enclosed acoustic wall on Left (North) residential side
@@ -770,11 +782,16 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
         clon = b["clon"]
         btype = b.get("btype", "")
         # Classify by real Hong Kong district & architecture!
-        if clon > 114.2015 and real_h < 78.0:
+        if 114.2015 < clon < 114.2105 and real_h < 78.0:
             target_bm, target_uv = bm_choihung, uv_choihung
-        elif btype in ("commercial", "retail", "office") or (114.198 < clon <= 114.204 and real_h >= 75.0) or (idx % 6 == 0):
+        elif (
+            btype in ("commercial", "retail", "office")
+            or (114.198 < clon <= 114.204 and real_h >= 75.0)
+            or (clon > 114.211 and idx % 2 == 0)
+            or (idx % 6 == 0)
+        ):
             target_bm, target_uv = bm_glass, uv_glass
-        elif (114.187 < clon <= 114.198) or (idx % 3 == 1):
+        elif (114.187 < clon <= 114.198) or (114.135 < clon <= 114.148 and idx % 2 == 0) or (idx % 3 == 1):
             target_bm, target_uv = bm_khaki, uv_khaki
         else:
             target_bm, target_uv = bm_cream, uv_cream
@@ -971,8 +988,8 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                         matrix=Matrix.Translation(cl) @ Matrix.Diagonal((rng.uniform(1.4, 3.2), rng.uniform(1.4, 3.2), rng.uniform(1.4, 4.5), 1.0)),
                     )
 
-    # 7. 6 ICONIC HONG KONG COVERED PEDESTRIAN FOOTBRIDGES (行人天橋 — wong_tai_sin.jpg & choi_hung_estate.jpg!)
-    footbridge_lons = [114.1585, 114.1725, 114.1852, 114.1928, 114.2005, 114.2062]
+    # 7. 9 ICONIC HONG KONG COVERED PEDESTRIAN FOOTBRIDGES (行人天橋 — Kwai Chung -> Wong Tai Sin -> Kwun Tong!)
+    footbridge_lons = [114.1385, 114.1485, 114.1585, 114.1725, 114.1852, 114.1928, 114.2005, 114.2062, 114.2155, 114.2235]
     for flon in footbridge_lons:
         pt = min(samples, key=lambda p: abs(p["lon"] - flon))
         rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
@@ -1003,11 +1020,13 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
             matrix=Matrix.Translation(glass_c) @ rot_z @ Matrix.Diagonal((bridge_span - 0.4, 3.4, 2.35, 1.0)),
         )
 
-    # 8. 3 ELEVATED CROSSING HIGHWAY FLYOVERS (行車天橋 — Tai Po Rd, Lion Rock Tunnel, Choi Hung Interchange!)
+    # 8. 5 ELEVATED CROSSING HIGHWAY FLYOVERS (行車天橋 — Kwai Chung, Tai Po Rd, Lion Rock, Choi Hung, Kowloon Bay!)
     flyover_specs = [
+        (114.1415, 10.8, 0.32),  # Mei Foo / Kwai Chung Interchange Flyover
         (114.1665, 11.2, 0.28),  # Tai Po Road / Chak On Flyover
         (114.1812, 10.6, -0.35), # Lion Rock Tunnel Road Interchange Flyover!
         (114.2072, 10.4, 0.42),  # Choi Hung / Clear Water Bay Interchange Flyover!
+        (114.2185, 10.6, -0.28), # Kowloon Bay / Kwun Tong Road Flyover!
     ]
     for flon, fh, skew in flyover_specs:
         pt = min(samples, key=lambda p: abs(p["lon"] - flon))
@@ -1033,8 +1052,8 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                 matrix=Matrix.Translation(fc + local_v) @ rot_f @ Matrix.Diagonal((2.2, 2.8, fh, 1.0)),
             )
 
-    # 9. KMB BUS STOP SHELTERS (九巴巴士站) along the Left Sidewalk!
-    bus_stop_lons = [114.1705, 114.1842, 114.1916, 114.1988, 114.2048]
+    # 9. KMB BUS STOP SHELTERS (九巴巴士站) along the Left Sidewalk from Kwai Chung to Kwun Tong!
+    bus_stop_lons = [114.1395, 114.1520, 114.1705, 114.1842, 114.1916, 114.1988, 114.2048, 114.2145, 114.2220]
     for blon in bus_stop_lons:
         pt = min(samples, key=lambda p: abs(p["lon"] - blon))
         rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
@@ -1051,14 +1070,16 @@ def build_lungcheung_world(samples, grid, real_data, latlon_to_xy, mats):
                 matrix=Matrix.Translation(pc) @ rot_z @ Matrix.Diagonal((0.14, 0.14, 2.75, 1.0)),
             )
 
-    # 10. 6 SECTION-SPECIFIC BILINGUAL HK TRANSPORT OVERHEAD GANTRIES!
+    # 10. 8 SECTION-SPECIFIC BILINGUAL HK TRANSPORT OVERHEAD GANTRIES across the extended Route 7!
     gantry_placements = [
+        (114.1395, "hk_gantry_1", "HK_Gantry_KwaiChung"),
         (114.1545, "hk_gantry_1", "HK_Gantry_ChingCheung"),
         (114.1690, "hk_gantry_2", "HK_Gantry_BeaconHill"),
         (114.1800, "hk_gantry_3", "HK_Gantry_LionRock"),
         (114.1900, "hk_gantry_4", "HK_Gantry_WongTaiSin"),
         (114.1992, "hk_gantry_5", "HK_Gantry_DiamondHill"),
         (114.2055, "hk_gantry_6", "HK_Gantry_ChoiHung"),
+        (114.2165, "hk_gantry_6", "HK_Gantry_KowloonBay"),
     ]
     for glon, mat_key, obj_name in gantry_placements:
         pt = min(samples, key=lambda p: abs(p["lon"] - glon))

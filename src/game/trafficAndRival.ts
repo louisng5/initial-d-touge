@@ -47,6 +47,26 @@ export interface NpcCarState {
   hitCooldown: number;
   nearMissAwarded: boolean;
   wheelSpin: number;
+  // Full 3D NPC crash, airborne launch & barrel-roll state (NPC 車一齊炒!)
+  crashed: boolean;
+  crashTimer: number;
+  crashVx: number;
+  crashVz: number;
+  airHeight: number;
+  airVy: number;
+  crashYawVel: number;
+  crashPitch: number;
+  crashPitchVel: number;
+  crashRoll: number;
+  crashRollVel: number;
+  massFactor: number;
+}
+
+export interface CrashSparkEvent {
+  x: number;
+  y: number;
+  z: number;
+  intensity: number;
 }
 
 export interface ActorsHudSnapshot {
@@ -109,6 +129,8 @@ export class TougeActorsManager {
   public npcs: NpcCarState[] = [];
   /** Optional user override for exact NPC traffic count (0..80); null = mode default. */
   public customNpcCount: number | null = null;
+  /** Per-frame spark bursts emitted by crashing/bouncing NPC vehicles (consumed by DriftVFX!) */
+  public npcSparkEvents: CrashSparkEvent[] = [];
 
   private rivalSpeedProfile: Float32Array = new Float32Array(0);
 
@@ -309,6 +331,8 @@ export class TougeActorsManager {
 
         const p = this.track.sampleAtS(s);
         const yaw = -Math.atan2(p.fx, -p.fz);
+        const massFactor =
+          style === 'hk-bus' ? 0.24 : style === 'box-truck' ? 0.48 : style === 'hk-minibus' ? 0.68 : 1.0;
         this.npcs.push({
           id: i + 1,
           style,
@@ -330,6 +354,18 @@ export class TougeActorsManager {
           hitCooldown: 0,
           nearMissAwarded: false,
           wheelSpin: 0,
+          crashed: false,
+          crashTimer: 0,
+          crashVx: 0,
+          crashVz: 0,
+          airHeight: 0,
+          airVy: 0,
+          crashYawVel: 0,
+          crashPitch: 0,
+          crashPitchVel: 0,
+          crashRoll: 0,
+          crashRollVel: 0,
+          massFactor,
         });
       }
     } else {
@@ -372,6 +408,18 @@ export class TougeActorsManager {
           hitCooldown: 0,
           nearMissAwarded: false,
           wheelSpin: 0,
+          crashed: false,
+          crashTimer: 0,
+          crashVx: 0,
+          crashVz: 0,
+          airHeight: 0,
+          airVy: 0,
+          crashYawVel: 0,
+          crashPitch: 0,
+          crashPitchVel: 0,
+          crashRoll: 0,
+          crashRollVel: 0,
+          massFactor: 1.0,
         });
       }
     }
@@ -379,6 +427,7 @@ export class TougeActorsManager {
 
   public update(dt: number, player: FastBoatDriftCar, raceActive: boolean) {
     const clampedDt = clamp(dt, 0.001, 0.05);
+    this.npcSparkEvents.length = 0;
     this.nearMissFlashTimer = Math.max(0, this.nearMissFlashTimer - clampedDt);
     this.collisionFlashTimer = Math.max(0, this.collisionFlashTimer - clampedDt);
     if (this.nearMissComboTimer > 0) {
@@ -513,6 +562,13 @@ export class TougeActorsManager {
 
     for (const npc of this.npcs) {
       npc.hitCooldown = Math.max(0, npc.hitCooldown - dt);
+
+      // FULL 3D CRASHED NPC PHYSICS: flies airborne, barrel-rolls, bounces off guardrails & triggers pileups!
+      if (npc.crashed) {
+        this.stepCrashedNpc(npc, dt, playerS, isMultiLane, nLanes, startS, finishS);
+        continue;
+      }
+
       const pCur = this.track.sampleAtS(npc.s);
       // NPCs slow down naturally in tight hairpins & corners, AND avoid rear-ending slower cars in the same lane!
       const cornerSlow = Math.abs(pCur.kappa) > 0.025 ? 0.68 : 1.0;
@@ -576,6 +632,180 @@ export class TougeActorsManager {
     }
   }
 
+  private clearNpcCrash(npc: NpcCarState) {
+    npc.crashed = false;
+    npc.crashTimer = 0;
+    npc.crashVx = 0;
+    npc.crashVz = 0;
+    npc.airHeight = 0;
+    npc.airVy = 0;
+    npc.crashYawVel = 0;
+    npc.crashPitch = 0;
+    npc.crashPitchVel = 0;
+    npc.crashRoll = 0;
+    npc.crashRollVel = 0;
+    npc.speed = npc.cruiseSpeed;
+  }
+
+  private launchNpcCrash(
+    npc: NpcCarState,
+    hitDirX: number,
+    hitDirZ: number,
+    relImpactKmh: number,
+    baseVx: number,
+    baseVz: number
+  ) {
+    const effKmh = relImpactKmh * (0.45 + 0.55 * npc.massFactor);
+    const impulseMs = clamp((relImpactKmh / 3.6) * (0.65 * npc.massFactor + 0.22), 5.0, 48.0);
+    npc.crashed = true;
+    npc.crashTimer = 0;
+    npc.crashVx = baseVx + hitDirX * impulseMs;
+    npc.crashVz = baseVz + hitDirZ * impulseMs;
+
+    // Speed-proportional vertical launch & 3D barrel-roll for the struck NPC!
+    if (effKmh >= 48) {
+      const u = clamp((effKmh - 42) / 135, 0.08, 1.3);
+      const u2 = u * u;
+      npc.airVy = Math.max(npc.airVy, clamp(2.6 + u2 * 19.0 * (0.45 + 0.55 * npc.massFactor), 2.5, 21.0));
+      const spinSign = (npc.id % 2 === 0 ? 1 : -1);
+      npc.crashRollVel += spinSign * (2.2 + u * 11.5) * npc.massFactor;
+      npc.crashPitchVel += (1.8 + u * 9.5) * npc.massFactor;
+      npc.crashYawVel += spinSign * (2.4 + u * 8.5) * (0.5 + 0.5 * npc.massFactor);
+    } else {
+      // Lower-speed shunt (~30-45 km/h): spins sideways & skids hard without unrealistic flying!
+      const spinSign = (npc.id % 2 === 0 ? 1 : -1);
+      npc.crashYawVel += spinSign * clamp(effKmh * 0.075, 1.2, 3.8);
+      npc.crashRollVel += spinSign * clamp(effKmh * 0.03 * npc.massFactor, 0.3, 1.4);
+    }
+
+    this.npcSparkEvents.push({
+      x: npc.x,
+      y: npc.y + 0.65,
+      z: npc.z,
+      intensity: clamp(relImpactKmh / 100, 0.35, 1.0),
+    });
+  }
+
+  private stepCrashedNpc(
+    npc: NpcCarState,
+    dt: number,
+    playerS: number,
+    isMultiLane: boolean,
+    nLanes: number,
+    startS: number,
+    finishS: number
+  ) {
+    npc.crashTimer += dt;
+    // Integrate ballistic motion + ground friction
+    const grounded = npc.airHeight <= 0.04;
+    const drag = grounded ? Math.exp(-1.85 * dt) : Math.exp(-0.22 * dt);
+    npc.crashVx *= drag;
+    npc.crashVz *= drag;
+    npc.x += npc.crashVx * dt;
+    npc.z += npc.crashVz * dt;
+
+    // Project onto track & bounce off guardrails with sparks!
+    const proj = this.track.project(npc.x, npc.z);
+    npc.s = proj.s;
+    const maxLat = Math.max(1.2, this.track.data.guardrailOffset - npc.halfWidth - 0.15);
+    if (Math.abs(proj.lateralOffset) > maxLat) {
+      const side = Math.sign(proj.lateralOffset);
+      const excess = Math.abs(proj.lateralOffset) - maxLat;
+      npc.x -= proj.rx * side * excess;
+      npc.z -= proj.rz * side * excess;
+      const vn = npc.crashVx * proj.rx + npc.crashVz * proj.rz;
+      if (vn * side > 0) {
+        npc.crashVx -= proj.rx * vn * 1.45;
+        npc.crashVz -= proj.rz * vn * 1.45;
+        if (Math.abs(vn) > 4.0) {
+          npc.airVy = Math.max(npc.airVy, Math.min(8.5, Math.abs(vn) * 0.38 * npc.massFactor));
+          npc.crashRollVel += side * 3.5 * npc.massFactor;
+          this.npcSparkEvents.push({ x: npc.x, y: npc.y + 0.5, z: npc.z, intensity: 0.7 });
+        }
+      }
+    }
+
+    // Vertical gravity & bouncy tarmac slams!
+    if (npc.airHeight > 0 || npc.airVy > 0.05) {
+      npc.airVy -= 21.5 * dt;
+      npc.airHeight += npc.airVy * dt;
+      if (npc.airHeight <= 0) {
+        npc.airHeight = 0;
+        const landSpd = Math.abs(npc.airVy);
+        if (landSpd > 3.0) {
+          npc.airVy = landSpd * 0.34;
+          npc.crashVx *= 0.80;
+          npc.crashVz *= 0.80;
+          npc.crashPitchVel *= 0.55;
+          npc.crashRollVel *= 0.55;
+          this.npcSparkEvents.push({
+            x: npc.x,
+            y: proj.elevationY + 0.3,
+            z: npc.z,
+            intensity: clamp(landSpd / 11, 0.3, 0.95),
+          });
+        } else {
+          npc.airVy = 0;
+        }
+      }
+    }
+
+    // Integrate 3D spin & tumble angles
+    const rotDamp = grounded ? Math.exp(-3.4 * dt) : Math.exp(-0.55 * dt);
+    npc.crashYawVel *= rotDamp;
+    npc.crashPitchVel *= rotDamp;
+    npc.crashRollVel *= rotDamp;
+    npc.yaw += npc.crashYawVel * dt;
+    npc.crashPitch += npc.crashPitchVel * dt;
+    npc.crashRoll += npc.crashRollVel * dt;
+
+    const flipLift = (1 - Math.cos(npc.crashRoll)) * 0.45 + (1 - Math.cos(npc.crashPitch)) * 0.50;
+    npc.y = proj.elevationY + npc.airHeight + flipLift;
+    npc.pitch = Math.atan(proj.grade) + npc.crashPitch;
+    npc.roll = proj.bank + npc.crashRoll;
+
+    // CHAIN-REACTION PILEUPS! A fast-flying/sliding wrecked NPC knocks OTHER NPCs spinning & flying too!
+    const wreckSpd = Math.hypot(npc.crashVx, npc.crashVz);
+    if (wreckSpd > 6.5 && npc.crashTimer < 3.5) {
+      for (const other of this.npcs) {
+        if (other.id === npc.id || other.crashed || other.hitCooldown > 0) continue;
+        const dx = other.x - npc.x;
+        const dz = other.z - npc.z;
+        const minR = npc.halfWidth + other.halfWidth + 0.9;
+        if (dx * dx + dz * dz < minR * minR) {
+          const dist = Math.hypot(dx, dz) || 1;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          other.hitCooldown = 0.6;
+          this.launchNpcCrash(other, nx, nz, wreckSpd * 3.6 * 0.85, npc.crashVx * 0.35, npc.crashVz * 0.35);
+          npc.crashVx *= 0.55;
+          npc.crashVz *= 0.55;
+        }
+      }
+    }
+
+    // Recycle wrecked NPC cleanly far ahead after 5.5s or once player has passed > 75m!
+    const behindPlayer = npc.s < playerS - 75;
+    if (behindPlayer || npc.crashTimer > 6.5) {
+      this.clearNpcCrash(npc);
+      const respawnS = isMultiLane
+        ? playerS + 250 + ((npc.id * 59) % 320)
+        : Math.max(startS + 100, playerS + 260 + ((npc.id * 73) % 240));
+      if (respawnS < finishS - 75 && (!isMultiLane || !this.wouldBlockAllLanes(respawnS, npc.laneIdx, npc.id, nLanes))) {
+        npc.s = respawnS;
+      } else {
+        npc.s = Math.max(startS + 90, Math.min(finishS - 70, playerS + 320));
+      }
+      const p = this.track.sampleAtS(npc.s);
+      const baseYaw = -Math.atan2(p.fx, -p.fz);
+      npc.yaw = npc.direction === 1 ? baseYaw : baseYaw + Math.PI;
+      npc.x = p.centerX + p.rx * npc.lat;
+      npc.z = p.centerZ + p.rz * npc.lat;
+      npc.y = p.elevationY;
+      npc.nearMissAwarded = false;
+    }
+  }
+
   private isLaneCrowded(candidateS: number, laneIdx: number, selfId: number, minGap: number): boolean {
     for (const other of this.npcs) {
       if (other.id === selfId || other.laneIdx !== laneIdx) continue;
@@ -614,8 +844,8 @@ export class TougeActorsManager {
       const pRival = this.track.sampleAtS(r.s);
       const rvx = pRival.fx * r.speed;
       const rvz = pRival.fz * r.speed;
-      const hit = this.checkAndResolvePair(player, r.x, r.z, r.yaw, 0.86, 2.12, rvx, rvz, r.hitCooldown <= 0);
-      if (hit) {
+      const hitRes = this.checkAndResolvePair(player, r.x, r.z, r.yaw, 0.86, 2.12, rvx, rvz, r.hitCooldown <= 0);
+      if (hitRes.hit) {
         r.hitCooldown = 0.45;
         // Slight rival speed disturbance on contact
         r.speed = Math.max(6, r.speed * 0.90);
@@ -632,9 +862,9 @@ export class TougeActorsManager {
       if (distSq > 64) continue; // Fast 8m broadphase skip
 
       const pNpc = this.track.sampleAtS(npc.s);
-      const nvx = pNpc.fx * npc.direction * npc.speed;
-      const nvz = pNpc.fz * npc.direction * npc.speed;
-      const hit = this.checkAndResolvePair(
+      const nvx = npc.crashed ? npc.crashVx : pNpc.fx * npc.direction * npc.speed;
+      const nvz = npc.crashed ? npc.crashVz : pNpc.fz * npc.direction * npc.speed;
+      const hitRes = this.checkAndResolvePair(
         player,
         npc.x,
         npc.z,
@@ -646,15 +876,21 @@ export class TougeActorsManager {
         npc.hitCooldown <= 0
       );
 
-      if (hit) {
-        npc.hitCooldown = 0.55;
+      if (hitRes.hit) {
+        npc.hitCooldown = 0.50;
         npc.nearMissAwarded = true; // No near-miss bonus if you hit them!
-        npc.speed = Math.max(3, npc.speed * 0.55);
         this.nearMissCombo = 0;
         this.nearMissComboTimer = 0;
         this.collisionCount++;
-        this.collisionFlashTimer = 0.9;
-      } else if (!npc.nearMissAwarded && distSq < 11.6 && playerSpeedKmh > 52) {
+        this.collisionFlashTimer = 0.95;
+
+        // NPC CAR ALSO CRASHES & LAUNCHES PROPORTIONAL TO IMPACT SPEED!
+        if (hitRes.relImpactKmh >= 24) {
+          this.launchNpcCrash(npc, -hitRes.nx, -hitRes.nz, hitRes.relImpactKmh, nvx, nvz);
+        } else {
+          npc.speed = Math.max(3, npc.speed * 0.65);
+        }
+      } else if (!npc.crashed && !npc.nearMissAwarded && distSq < 11.6 && playerSpeedKmh > 52) {
         // Skimmed cleanly within 3.4m at > 52 km/h without hitting -> NEAR MISS COMBO BONUS!
         npc.nearMissAwarded = true;
         this.nearMissCount++;
@@ -681,7 +917,7 @@ export class TougeActorsManager {
     avx: number,
     avz: number,
     canTrigger: boolean
-  ): boolean {
+  ): { hit: boolean; relImpactKmh: number; nx: number; nz: number } {
     // Transform delta into actor's local frame (localRight, localFwd)
     const aFwdX = -Math.sin(aYaw);
     const aFwdZ = -Math.cos(aYaw);
@@ -698,7 +934,7 @@ export class TougeActorsManager {
     const sumL = aHalfL + 2.04;
     const penW = sumW - Math.abs(localR);
     const penL = sumL - Math.abs(localF);
-    if (penW <= 0 || penL <= 0) return false;
+    if (penW <= 0 || penL <= 0) return { hit: false, relImpactKmh: 0, nx: 0, nz: 0 };
 
     // Minimum translation vector along shallowest axis
     let nx: number;
@@ -719,22 +955,24 @@ export class TougeActorsManager {
     const relVx = player.vx - avx;
     const relVz = player.vz - avz;
     const vn = relVx * nx + relVz * nz;
+    const relSpeedMs = Math.hypot(relVx, relVz);
+    const relImpactKmh = Math.max(Math.abs(vn) * 3.6, relSpeedMs * 3.6 * 0.72);
 
     const pushDist = pen + 0.06;
     let dvx = 0;
     let dvz = 0;
-    let intensity = 0.35;
+    let intensity = 0.25;
     if (vn < 0) {
       // Elastic deflection + noticeable speed scrub on hard impact
       const restitution = 0.42;
       const j = -(1 + restitution) * vn;
       dvx = nx * j - relVx * 0.22;
       dvz = nz * j - relVz * 0.22;
-      intensity = clamp(Math.abs(vn) / 14.0, 0.25, 1.0);
+      intensity = clamp(relImpactKmh / 140.0, 0.18, 1.0);
     }
 
-    player.applyExternalCollision(nx * pushDist, nz * pushDist, dvx, dvz, intensity);
-    return canTrigger;
+    player.applyExternalCollision(nx * pushDist, nz * pushDist, dvx, dvz, intensity, relImpactKmh);
+    return { hit: canTrigger, relImpactKmh, nx, nz };
   }
 
   public getHudSnapshot(player: FastBoatDriftCar): ActorsHudSnapshot {
