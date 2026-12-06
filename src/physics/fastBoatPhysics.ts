@@ -359,13 +359,12 @@ export class FastBoatDriftCar {
     );
 
     const isPro = this.assistMode === 'sim';
-    // Balanced speed-sensitive heading turn rate (rad/s):
-    // Agile in 45-55 km/h hairpins, weighty & measured at 95-120 km/h
-    // so heading & movement direction stay harmoniously balanced!
-    const lowSpeedRamp = clamp(speed / 2.8, 0, 1);
-    const baseTurnRate = 2.25 / (1.0 + Math.pow(speed / 19.5, 1.45));
-    // Handbrake or trail-braking pitches the bow crisply into the apex when intentionally starting a deep drift!
-    const hbTurnMult = 1.0 + handbrake * 0.78 + brake * 0.24 + this.clutchKickBoost * 0.28;
+    // Steeper speed curve: noticeably stronger turning in 35-65 km/h hairpins (1.57-1.98 rad/s),
+    // while keeping 95-120 km/h sweepers weighty & balanced with movement direction!
+    const lowSpeedRamp = clamp(speed / 2.6, 0, 1);
+    const baseTurnRate = 2.86 / (1.0 + Math.pow(speed / 16.5, 1.85));
+    // Trail-braking (S) & Handbrake (Space) pitch the bow crisply around tight hairpins!
+    const hbTurnMult = 1.0 + handbrake * 0.78 + brake * 0.32 + this.clutchKickBoost * 0.28;
     const reverseSign = vFwd < -0.5 ? -1 : 1;
 
     // In Three.js (-Z forward, +X right), turning RIGHT (+steer) decreases yaw (yawRate < 0)
@@ -436,8 +435,8 @@ export class FastBoatDriftCar {
     // 4. FAST-BOAT WATER-KEEL LATERAL MOMENTUM (Balanced Heading vs Movement-Direction Carving!)
     // High small-angle keel bite (6.4) makes movement direction closely track your nose on high-speed sweepers (no plowing straight!),
     // while progressive keel softening past 7° + Space handbrake + Newtonian lateral-G cap deliver lush 20°-35° hairpin drifts!
-    const baseKeelStiffness = isPro ? 4.8 : 6.4;
-    const baseMaxLatG = isPro ? 1.24 : 1.44;
+    const baseKeelStiffness = isPro ? 5.0 : 6.6;
+    const baseMaxLatG = isPro ? 1.32 : 1.54;
 
     // Progressive keel release past 6.5° (0.11 rad) or Space handbrake -> juicy 20°-35° boat drifts in hairpins!
     const slideFactor = clamp((absBeta - 0.11) / 0.34, 0, 1);
