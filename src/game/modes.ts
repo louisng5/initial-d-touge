@@ -165,6 +165,15 @@ export const MAP_RIVALS: Record<TougeMapId, RivalProfile> = {
     style: 'hatch',
     paceFactor: 1.12,
   },
+  hkisland: {
+    driverZh: '銅鑼灣戰神',
+    carName: 'Skyline GT-R R34',
+    teamName: 'HK Island Night',
+    bodyColor: 0x1d4ed8, // Iconic Bayside Blue R34!
+    accentColor: 0xf59e0b,
+    style: 'coupe',
+    paceFactor: 1.06,
+  },
 };
 
 export function getModeConfig(id: GameModeId): GameModeConfig {

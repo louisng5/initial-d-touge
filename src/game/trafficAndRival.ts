@@ -276,6 +276,7 @@ export class TougeActorsManager {
     if (desiredCount <= 0) return;
 
     const finishS = this.track.data.finishS;
+    const isHk = this.mapId === 'lungcheung' || this.mapId === 'hkisland';
     const isMultiLaneHighway = rw >= 7.0;
 
     if (isMultiLaneHighway) {
@@ -378,11 +379,23 @@ export class TougeActorsManager {
         const s = clamp(startS + 100 + i * step + (i % 3) * 10, startS + 90, finishS - 75);
         const laneIdx = dir === 1 ? 0 : 1;
         const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
-        const style = NPC_STYLES[i % NPC_STYLES.length];
-        const color = NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
-        const cruiseKmh = dir === 1 ? 40 + (i % 4) * 5 : 46 + (i % 4) * 5;
-        const halfWidth = style === 'kei-van' ? 0.78 : 0.85;
-        const halfLength = style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
+        let style = isHk
+          ? HK_HIGHWAY_STYLES[i % HK_HIGHWAY_STYLES.length]
+          : NPC_STYLES[i % NPC_STYLES.length];
+        // On tight HK Island backstreets, keep iconic Red Taxis, Minibuses, Sedans & occasional Buses!
+        if (isHk && style === 'box-truck') style = 'hk-taxi';
+        const color =
+          style === 'hk-taxi'
+            ? 0xdc2626
+            : style === 'hk-minibus'
+              ? 0xfef3c7
+              : style === 'hk-bus'
+                ? 0xd9b978
+                : NPC_COLORS[(i * 3 + this.mapId.length) % NPC_COLORS.length];
+        const cruiseKmh = dir === 1 ? 38 + (i % 4) * 5 : 42 + (i % 4) * 5;
+        const halfWidth = style === 'hk-bus' ? 1.04 : style === 'kei-van' ? 0.78 : 0.85;
+        const halfLength =
+          style === 'hk-bus' ? 4.35 : style === 'hk-minibus' ? 2.72 : style === 'kei-van' ? 1.85 : style === 'hatch' ? 1.98 : 2.18;
 
         const p = this.track.sampleAtS(s);
         const baseYaw = -Math.atan2(p.fx, -p.fz);

@@ -472,6 +472,157 @@ def make_hk_street_textures(font_path):
     print(f"[Tex] Saved {out_spd}")
 
 
+def make_hk_island_textures(font_path):
+    """
+    Generate authentic Hong Kong Island (Central -> Wan Chai -> Causeway Bay) Street View textures:
+      - hk_island_asphalt.png: City tarmac with iconic HK double steel TRAM RAILS (電車路軌) & double yellow kerbs!
+      - hk_tonglau_facade.png: Classic Wan Chai / Causeway Bay shophouse / tong-lau facade with ground-floor shops!
+      - hk_gold_glass.png: Iconic Central / Wan Chai warm gold-champagne glass skyscraper curtain wall!
+      - hk_signboard_1..4.png: Iconic overhanging Hong Kong neon/LED bilingual street signboards!
+      - hk_island_gantry_1..4.png: Authentic HK Island blue overhead directional signs!
+    """
+    rng = random.Random(2025)
+
+    # 1. HK Island Street + Tramway Rails Asphalt
+    out_road = os.path.join(TEX_DIR, "hk_island_asphalt.png")
+    w, h = 1024, 1024
+    img = Image.new("RGB", (w, h), (104, 106, 110))
+    px = img.load()
+    for y in range(h):
+        for x in range(w):
+            u = x / w
+            darken = 0
+            for lc in (0.28, 0.72):
+                d = abs(u - lc)
+                if d < 0.14:
+                    darken -= int(10 * (1.0 - d / 0.14))
+            n = rng.randint(-9, 9)
+            b = max(56, min(148, 108 + darken + n))
+            px[x, y] = (b, b + 1, b + 2)
+    draw = ImageDraw.Draw(img)
+    # Double yellow no-stopping kerbside lines on BOTH sides of HK Island city streets!
+    for base_x in (int(w * 0.032), int(w * 0.944)):
+        draw.rectangle([base_x - 3, 0, base_x + 3, h], fill=(238, 192, 34))
+        draw.rectangle([base_x + 14, 0, base_x + 20, h], fill=(238, 192, 34))
+    # Center dashed white divider
+    cx = w // 2
+    for seg_y in range(0, h, 256):
+        draw.rectangle([cx - 5, seg_y + 24, cx + 5, seg_y + 150], fill=(238, 240, 242))
+    # Iconic gleaming steel HONG KONG TRAMWAY RAILS (叮叮電車雙軌!) embedded right in the tarmac!
+    for rail_u in (0.22, 0.34, 0.66, 0.78):
+        rx = int(w * rail_u)
+        draw.rectangle([rx - 5, 0, rx + 5, h], fill=(74, 78, 84))
+        draw.rectangle([rx - 2, 0, rx + 2, h], fill=(192, 198, 206))
+    # Subtle yellow-white urban directional lane arrows
+    for frac in (0.28, 0.72):
+        ax = int(w * frac)
+        ay = 560
+        draw.rectangle([ax - 6, ay - 30, ax + 6, ay + 48], fill=(224, 226, 228))
+        draw.polygon([(ax - 20, ay - 26), (ax + 20, ay - 26), (ax, ay - 78)], fill=(224, 226, 228))
+    img = img.filter(ImageFilter.GaussianBlur(radius=0.35))
+    img.save(out_road)
+    print(f"[Tex] Saved {out_road}")
+
+    # 2. Classic Wan Chai / Causeway Bay Shophouse & Tong-Lau Facade
+    out_tl = os.path.join(TEX_DIR, "hk_tonglau_facade.png")
+    w, h = 512, 512
+    img = Image.new("RGB", (w, h), (212, 200, 178))
+    draw = ImageDraw.Draw(img)
+    cols, rows = 8, 10
+    cw, rh = w // cols, h // rows
+    for r in range(rows):
+        y0 = r * rh
+        if r == rows - 1:
+            # Ground-floor bustling HK street shopfronts (warm lit convenience store / pharmacy / cafe!)
+            draw.rectangle([0, y0, w, h], fill=(42, 46, 54))
+            shop_cols = [(210, 48, 42), (24, 128, 82), (28, 92, 176), (220, 148, 28)]
+            for c in range(0, cols, 2):
+                x0 = c * cw
+                draw.rectangle([x0 + 2, y0 + 2, x0 + cw * 2 - 2, y0 + 18], fill=shop_cols[(c // 2) % 4])
+                draw.rectangle([x0 + 6, y0 + 20, x0 + cw * 2 - 6, h - 4], fill=(242, 226, 174))
+        else:
+            # Classic weathered HK shophouse concrete tiles + dark window frames + iron grilles + AC boxes
+            band_col = rng.choice([(214, 204, 184), (202, 194, 176), (218, 210, 196)])
+            draw.rectangle([0, y0, w, y0 + rh], fill=band_col)
+            draw.rectangle([0, y0, w, y0 + 5], fill=(164, 154, 138))
+            for c in range(cols):
+                x0 = c * cw
+                draw.rectangle([x0 + 7, y0 + 9, x0 + cw - 7, y0 + rh - 10], fill=(64, 70, 78))
+                draw.rectangle([x0 + 11, y0 + 13, x0 + cw - 11, y0 + rh - 14], fill=rng.choice([(46, 54, 64), (72, 86, 98), (112, 122, 128)]))
+                # Window grille crossbars + white AC unit
+                draw.line([(x0 + cw // 2, y0 + 13), (x0 + cw // 2, y0 + rh - 14)], fill=(182, 184, 186), width=2)
+                if rng.random() < 0.78:
+                    draw.rectangle([x0 + 8, y0 + rh - 19, x0 + 24, y0 + rh - 10], fill=(230, 232, 228))
+    img.save(out_tl)
+    print(f"[Tex] Saved {out_tl}")
+
+    # 3. Iconic Central / Admiralty / Wan Chai Warm Gold-Champagne Glass Skyscraper Facade
+    out_gg = os.path.join(TEX_DIR, "hk_gold_glass.png")
+    img = Image.new("RGB", (w, h), (168, 152, 118))
+    draw = ImageDraw.Draw(img)
+    rows_g = 12
+    rh_g = h // rows_g
+    for r in range(rows_g):
+        y0 = r * rh_g
+        draw.rectangle([0, y0, w, y0 + 10], fill=(198, 184, 152))
+        for c in range(cols):
+            x0 = c * cw
+            pane = rng.choice([(138, 126, 96), (156, 144, 112), (120, 112, 88), (172, 160, 126)])
+            draw.rectangle([x0 + 4, y0 + 11, x0 + cw - 4, y0 + rh_g - 3], fill=pane)
+            draw.line([(x0 + 8, y0 + 14), (x0 + cw - 8, y0 + rh_g - 8)], fill=(214, 202, 172), width=2)
+            draw.rectangle([x0, y0, x0 + 4, y0 + rh_g], fill=(208, 198, 174))
+    img.save(out_gg)
+    print(f"[Tex] Saved {out_gg}")
+
+    # 4. 4 Iconic Hong Kong Overhanging Neon / LED Street Signboards (Wan Chai Lockhart Rd & Causeway Bay!)
+    signs = [
+        ("hk_sign_1.png", (196, 26, 36), (254, 240, 138), "香港大押", "PAWN SHOP"),
+        ("hk_sign_2.png", (14, 92, 168), (255, 255, 255), "龍門海鮮酒家", "SEAFOOD REST."),
+        ("hk_sign_3.png", (16, 138, 76), (254, 249, 195), "灣仔大藥房", "DISPENSARY"),
+        ("hk_sign_4.png", (218, 142, 14), (24, 20, 18), "SOGO 崇光", "CAUSEWAY BAY"),
+    ]
+    for fname, bg, fg, zh, en in signs:
+        out = os.path.join(TEX_DIR, fname)
+        sw, sh = 512, 224
+        im = Image.new("RGB", (sw, sh), bg)
+        d = ImageDraw.Draw(im)
+        d.rectangle([8, 8, sw - 9, sh - 9], outline=fg, width=8)
+        if font_path:
+            f_z = ImageFont.truetype(font_path, 74)
+            f_e = ImageFont.truetype(font_path, 34)
+            d.text((34, 34), zh, fill=fg, font=f_z)
+            d.text((38, 142), en, fill=(255, 255, 255) if bg != (218, 142, 14) else (24, 20, 18), font=f_e)
+        im.save(out)
+        print(f"[Tex] Saved {out}")
+
+    # 5. 4 Authentic HK Island Blue Directional Overhead Gantries
+    hki_gantries = [
+        ("hk_island_gantry_1.png", (12, 86, 164), "4", "Central  •  Queen's Rd Central", "中環   皇后大道中   金鐘"),
+        ("hk_island_gantry_2.png", (12, 86, 164), "4", "Wan Chai  •  Queen's Rd East", "灣仔   皇后大道東   合和中心"),
+        ("hk_island_gantry_3.png", (12, 86, 164), "4", "Lockhart Rd  •  Causeway Bay", "駱克道   時代廣場   銅鑼灣"),
+        ("hk_island_gantry_4.png", (4, 104, 70), "4", "SOGO  •  Victoria Park  •  Eastern Corridor", "崇光百貨   維多利亞公園   東區走廊"),
+    ]
+    for fname, bg_rgb, route_num, en_text, zh_text in hki_gantries:
+        out = os.path.join(TEX_DIR, fname)
+        gw, gh = 1024, 320
+        im = Image.new("RGB", (gw, gh), bg_rgb)
+        d = ImageDraw.Draw(im)
+        d.rectangle([10, 10, gw - 11, gh - 11], outline=(246, 248, 250), width=8)
+        if font_path:
+            f_en = ImageFont.truetype(font_path, 36)
+            f_zh = ImageFont.truetype(font_path, 52)
+            f_num = ImageFont.truetype(font_path, 42)
+            d.text((48, 34), en_text, fill=(242, 248, 252), font=f_en)
+            d.text((48, 94), zh_text, fill=(252, 254, 255), font=f_zh)
+            for ax in (256, 768):
+                d.rectangle([ax - 88, 206, ax - 32, 262], fill=(248, 198, 24), outline=(18, 20, 22), width=4)
+                d.text((ax - 73, 210), route_num, fill=(16, 18, 20), font=f_num)
+                d.rectangle([ax - 8, 198, ax + 8, 250], fill=(248, 250, 252))
+                d.polygon([(ax - 28, 244), (ax + 28, 244), (ax, 286)], fill=(248, 250, 252))
+        im.save(out)
+        print(f"[Tex] Saved {out}")
+
+
 def make_hk_gantry_sign(font_path):
     """
     Authentic Hong Kong Transport Department dark-green Route 7 overhead gantry sign:
@@ -548,6 +699,7 @@ if __name__ == "__main__":
     make_hk_lungcheung_asphalt()
     make_hk_building_facades()
     make_hk_street_textures(fp)
+    make_hk_island_textures(fp)
     make_hk_gantry_sign(fp)
     make_chevron_texture()
     make_banner_texture(
@@ -612,4 +764,11 @@ if __name__ == "__main__":
         "香港 龍翔道 7號幹線",
         "LUNG CHEUNG ROAD HK  •  BEACON HILL TO KWUN TONG",
         (220, 38, 38, 255),
+    )
+    make_banner_texture(
+        fp,
+        "hkisland_banner.png",
+        "香港島 中環→灣仔→銅鑼灣",
+        "HONG KONG ISLAND STREET CIRCUIT  •  CENTRAL TO CAUSEWAY BAY",
+        (245, 158, 11, 255),
     )

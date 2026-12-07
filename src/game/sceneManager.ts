@@ -328,26 +328,24 @@ export class TougeSceneManager {
 
     if (isDay) {
       // Crisp bright sunny sky tailored per region (HK Coastal Blue / Autumn Nikko / Alpine Touge!)
+      const isHkMap = mapCfg?.id === 'lungcheung' || mapCfg?.id === 'hkisland';
       const daySky =
         mapCfg?.id === 'irohazaka'
           ? 0x9ac5ea
-          : mapCfg?.id === 'lungcheung'
+          : isHkMap
             ? 0x7cbcf5
             : mapCfg?.id === 'wangan'
               ? 0x80c0f6
               : 0x7ab6ec;
-      const dayFog =
-        mapCfg?.id === 'lungcheung'
-          ? 0xc6dff5
-          : mapCfg?.id === 'wangan'
-            ? 0xa9d2f2
-            : 0x9ac4e8;
+      const dayFog = isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
           ? 0.00024
-          : mapCfg?.id === 'wangan'
-            ? 0.00075
-            : 0.00125;
+          : mapCfg?.id === 'hkisland'
+            ? 0.00032
+            : mapCfg?.id === 'wangan'
+              ? 0.00075
+              : 0.00125;
       this.scene.background = new THREE.Color(daySky);
       this.scene.fog = new THREE.FogExp2(dayFog, dayFogDensity);
       if (this.skyDome) {
@@ -389,7 +387,8 @@ export class TougeSceneManager {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
         sm.map = this.skyNightTex;
         sm.needsUpdate = true;
-        this.skyDome.visible = mapCfg?.id === 'lungcheung' || mapCfg?.id === 'wangan';
+        this.skyDome.visible =
+          mapCfg?.id === 'lungcheung' || mapCfg?.id === 'hkisland' || mapCfg?.id === 'wangan';
       }
 
       if (!this.nightLightsAttached) {
@@ -503,8 +502,9 @@ export class TougeSceneManager {
             mName.includes('Gantry') ||
             mName.includes('Banner') ||
             mName.includes('Chevron') ||
+            mName.includes('SignNeon') ||
             mName.includes('TunnelLight');
-          const dayEmissive = keepDayEmissive ? Math.min(0.65, nightEmissive) : 0.0;
+          const dayEmissive = keepDayEmissive ? Math.min(0.45, nightEmissive) : 0.0;
 
           const isTranslucentGlass = mName.includes('NoiseGlass');
           const fastMat = new THREE.MeshLambertMaterial({

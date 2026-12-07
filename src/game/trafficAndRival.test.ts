@@ -15,9 +15,9 @@ function loadAkinaTrack(): TougeTrack {
 }
 
 describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => {
-  it('defines 5 distinct game modes and unique rivals for all 9 maps (including Wangan & HK Lung Cheung Road)', () => {
+  it('defines 5 distinct game modes and unique rivals for all 10 maps (including Wangan, HK Lung Cheung Road & HK Island)', () => {
     expect(GAME_MODES.length).toBe(5);
-    expect(TOUGE_MAPS.length).toBe(9);
+    expect(TOUGE_MAPS.length).toBe(10);
     for (const m of TOUGE_MAPS) {
       const r = MAP_RIVALS[m.id];
       expect(r).toBeDefined();
@@ -227,5 +227,25 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     }
     expect(npcWentCrashed).toBe(true);
     expect(peakNpcAir).toBeGreaterThan(0.8);
+  });
+
+  it('loads real 5.3 km HK Island Central -> Wan Chai small streets -> Causeway Bay map with HK Taxis, Minibuses & Buses', () => {
+    const hkiPath = path.resolve(__dirname, '../../public/data/track_hkisland.json');
+    const raw = JSON.parse(fs.readFileSync(hkiPath, 'utf-8')) as TrackData;
+    const track = new TougeTrack(raw);
+    const player = new FastBoatDriftCar(track);
+    const actors = new TougeActorsManager(track, 'hkisland', 'traffic-run');
+
+    expect(raw.totalLength).toBeGreaterThan(5000);
+    expect(raw.points.length).toBeGreaterThan(2000);
+    expect(actors.npcs.length).toBeGreaterThanOrEqual(12);
+    expect(actors.npcs.some((n) => n.style === 'hk-taxi')).toBe(true);
+    expect(actors.npcs.some((n) => n.style === 'hk-minibus' || n.style === 'hk-bus')).toBe(true);
+
+    for (let i = 0; i < 120; i++) {
+      player.update(1 / 60, { throttle: 0.85, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+      actors.update(1 / 60, player, true);
+    }
+    expect(Number.isFinite(player.x) && Number.isFinite(player.y) && Number.isFinite(player.z)).toBe(true);
   });
 });

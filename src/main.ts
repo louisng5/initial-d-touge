@@ -208,8 +208,13 @@ async function bootstrap() {
   async function selectMode(modeId: GameModeId, restartRun: boolean) {
     currentModeId = modeId;
     const modeCfg = getModeConfig(modeId);
-    // When picking Highway Rush while on a touge map, jump straight to a multi-lane highway (keep lungcheung if already on HK!)
-    if (modeCfg.preferredMap && currentMapId !== modeCfg.preferredMap && currentMapId !== 'lungcheung') {
+    // When picking Highway Rush while on a touge map, jump straight to a multi-lane highway (keep HK maps if already on HK!)
+    if (
+      modeCfg.preferredMap &&
+      currentMapId !== modeCfg.preferredMap &&
+      currentMapId !== 'lungcheung' &&
+      currentMapId !== 'hkisland'
+    ) {
       await selectMap(modeCfg.preferredMap, restartRun);
       return;
     }

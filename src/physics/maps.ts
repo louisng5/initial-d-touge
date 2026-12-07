@@ -7,7 +7,8 @@ export type TougeMapId =
   | 'happogahara'
   | 'tsubaki'
   | 'wangan'
-  | 'lungcheung';
+  | 'lungcheung'
+  | 'hkisland';
 
 export interface TougeMapConfig {
   id: TougeMapId;
@@ -200,6 +201,25 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     fogDensity: 0.0024,
     lampColor: 0xffa73b,
     accentColor: '#ef4444',
+  },
+  {
+    id: 'hkisland',
+    nameZh: '香港島 中環→灣仔→銅鑼灣',
+    nameEn: 'HK ISLAND • CENTRAL → WAN CHAI → CAUSEWAY BAY',
+    shortLabel: '港島小路 HK',
+    lengthLabel: '5.4 km',
+    badge: '實景小路+霓虹',
+    radarTitle: 'HK ISLAND',
+    radarHint: '5.4 KM • STREETS',
+    jumpLabel: '灣仔駱克道小路',
+    summary: '5.4 km 真實 OSM 港島街景＋小路（IFC→皇后大道中→下亞厘畢道→中銀→大王東街→莊士敦道電車路→駱克道霓虹→銅鑼灣 SOGO 圓形天橋）！',
+    modelUrl: '/models/hk_island.glb',
+    dataUrl: '/data/track_hkisland.json',
+    skyColor: 0x080c18,
+    fogColor: 0x101628,
+    fogDensity: 0.0026,
+    lampColor: 0xffb347,
+    accentColor: '#f59e0b',
   },
 ];
 
