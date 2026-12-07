@@ -370,13 +370,16 @@ export class TougeActorsManager {
         });
       }
     } else {
-      const span = Math.max(400, finishS - startS - 180);
+      const fullSpan = Math.max(400, finishS - startS - 160);
       const count = desiredCount;
-      const step = span / Math.max(1, count);
+      // Pack dense HK city / high-NPC counts into an active rolling window around the player
+      // so 26..80 cars feel genuinely bustling right in front of you instead of spread thin across 5km!
+      const packSpan = isHk || count >= 20 ? Math.min(fullSpan, Math.max(680, count * 22)) : fullSpan;
+      const step = packSpan / Math.max(1, count);
 
       for (let i = 0; i < count; i++) {
         const dir: 1 | -1 = i % 2 === 0 ? -1 : 1;
-        const s = clamp(startS + 100 + i * step + (i % 3) * 10, startS + 90, finishS - 75);
+        const s = clamp(startS + 60 + i * step + (i % 3) * 8, startS + 55, finishS - 75);
         const laneIdx = dir === 1 ? 0 : 1;
         const laneLat = dir === 1 ? -rw * 0.50 : rw * 0.50;
         let style = isHk
@@ -627,9 +630,15 @@ export class TougeActorsManager {
             npc.nearMissAwarded = false;
           }
         }
-        if (npc.direction === 1 && npc.s > finishS - 40) {
-          npc.s = Math.max(startS + 80, playerS - 140);
-          npc.nearMissAwarded = false;
+        if (npc.direction === 1 && (npc.s < playerS - 75 || npc.s > finishS - 40)) {
+          const respawnS = playerS + 180 + ((npc.id * 53) % 340);
+          if (respawnS < finishS - 70 && !this.isNpcCrowded(respawnS, 1, npc.id)) {
+            npc.s = respawnS;
+            npc.nearMissAwarded = false;
+          } else if (npc.s > finishS - 40) {
+            npc.s = Math.max(startS + 60, playerS - 110);
+            npc.nearMissAwarded = false;
+          }
         }
       }
 

@@ -20,6 +20,7 @@ export interface TougeMapConfig {
   radarTitle: string;
   radarHint: string;
   jumpLabel: string;
+  jumpSectionMatch?: string;
   summary: string;
   modelUrl: string;
   dataUrl: string;
@@ -193,6 +194,7 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     radarTitle: 'HK ROUTE 7',
     radarHint: '12.8 KM • 3-LANE',
     jumpLabel: '獅子山/黃大仙段',
+    jumpSectionMatch: '獅子山',
     summary: '12.8 km 真實 OSM 全段 7 號幹線（葵涌道→呈祥道→龍翔道→觀塘道）＋實景九龍大廈，穿梭紅的、小巴與雙層九巴！',
     modelUrl: '/models/hk_lungcheung.glb',
     dataUrl: '/data/track_lungcheung.json',
@@ -207,12 +209,13 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     nameZh: '香港島 中環→灣仔→銅鑼灣',
     nameEn: 'HK ISLAND • CENTRAL → WAN CHAI → CAUSEWAY BAY',
     shortLabel: '港島小路 HK',
-    lengthLabel: '5.4 km',
+    lengthLabel: '4.54 km',
     badge: '實景小路+霓虹',
     radarTitle: 'HK ISLAND',
-    radarHint: '5.4 KM • STREETS',
+    radarHint: '4.54 KM • STREETS',
     jumpLabel: '灣仔駱克道小路',
-    summary: '5.4 km 真實 OSM 港島街景＋小路（IFC→皇后大道中→下亞厘畢道→中銀→大王東街→莊士敦道電車路→駱克道霓虹→銅鑼灣 SOGO 圓形天橋）！',
+    jumpSectionMatch: '駱克道',
+    summary: '4.54 km 真實 OSM 港島街景＋小路（畢打街→皇后大道中→下亞厘畢道→中銀→大王東街→莊士敦道電車路→駱克道霓虹→銅鑼灣 SOGO 圓形天橋）！',
     modelUrl: '/models/hk_island.glb',
     dataUrl: '/data/track_hkisland.json',
     skyColor: 0x080c18,

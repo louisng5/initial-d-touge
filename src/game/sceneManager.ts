@@ -471,20 +471,28 @@ export class TougeSceneManager {
           const dayColor = nightColor.clone();
           const mName = oldMat.name || '';
 
-          // Textured HK facades & street signs stay crisp white-multiplied in Daytime, dimmed gently at Night!
+          // Textured HK facades & street signs stay crisp in Daytime and softly lit at Night!
+          let nightFacadeGlow = false;
           if (oldMat.map) {
             if (mName.includes('HKHousing') || mName.includes('HKCommercial') || mName.includes('ChoiHung') || mName.includes('HKGeoSlope')) {
               dayColor.setHex(0xffffff);
-              nightColor.setHex(0x4a5262);
+              nightColor.setHex(0x8a96aa);
+              nightFacadeGlow = !mName.includes('HKGeoSlope');
             } else if (mName.includes('HKAsphalt')) {
               dayColor.setHex(0xffffff);
-              nightColor.setHex(0x464a54);
+              nightColor.setHex(0x565c68);
+            } else if (mName.includes('HKSidewalk')) {
+              dayColor.setHex(0xffffff);
+              nightColor.setHex(0x646a76);
             }
           } else {
             if (mName.includes('Hillside') || mName.includes('Foliage') || mName.includes('Banyan') || mName.includes('Hedge') || mName.includes('LionRock')) {
               dayColor.multiplyScalar(2.35);
               dayColor.g = Math.min(0.64, dayColor.g + 0.08);
-            } else if (mName.includes('Cliff') || mName.includes('Peak') || mName.includes('KowloonGround')) {
+            } else if (mName.includes('KowloonGround')) {
+              dayColor.setHex(0x3a3e46);
+              nightColor.setHex(0x181c26);
+            } else if (mName.includes('Cliff') || mName.includes('Peak')) {
               dayColor.multiplyScalar(2.1);
             } else if (mName.includes('HKHousing')) {
               dayColor.setHex(0xd8cfc2);
@@ -497,22 +505,30 @@ export class TougeSceneManager {
             }
           }
 
-          const nightEmissive = oldMat.emissiveIntensity ?? 0;
-          const keepDayEmissive =
+          const nightEmissive = nightFacadeGlow ? 0.24 : (oldMat.emissiveIntensity ?? 0);
+          const isSignOrGantry =
             mName.includes('Gantry') ||
             mName.includes('Banner') ||
             mName.includes('Chevron') ||
-            mName.includes('SignNeon') ||
-            mName.includes('TunnelLight');
-          const dayEmissive = keepDayEmissive ? Math.min(0.45, nightEmissive) : 0.0;
+            mName.includes('SignNeon');
+          const keepDayEmissive = isSignOrGantry || mName.includes('TunnelLight');
+          const dayEmissive = isSignOrGantry ? 0.22 : keepDayEmissive ? Math.min(0.45, nightEmissive) : 0.0;
+          const useMapEmissive = Boolean(oldMat.map && (nightFacadeGlow || isSignOrGantry));
 
           const isTranslucentGlass = mName.includes('NoiseGlass');
           const fastMat = new THREE.MeshLambertMaterial({
             name: oldMat.name,
             color: nightColor,
             map: oldMat.map ?? null,
-            emissive: oldMat.emissive ? oldMat.emissive.clone() : new THREE.Color(0x000000),
-            emissiveIntensity: nightEmissive,
+            emissive: isSignOrGantry
+              ? new THREE.Color(0xffffff)
+              : nightFacadeGlow
+                ? new THREE.Color(0x98b4d8)
+                : oldMat.emissive
+                  ? oldMat.emissive.clone()
+                  : new THREE.Color(0x000000),
+            emissiveMap: useMapEmissive ? oldMat.map : null,
+            emissiveIntensity: isSignOrGantry ? 0.85 : nightEmissive,
             side: isTranslucentGlass ? THREE.DoubleSide : oldMat.side,
             transparent: isTranslucentGlass,
             opacity: isTranslucentGlass ? 0.56 : 1.0,
@@ -524,7 +540,7 @@ export class TougeSceneManager {
             mat: fastMat,
             nightColor,
             dayColor,
-            nightEmissiveIntensity: nightEmissive,
+            nightEmissiveIntensity: isSignOrGantry ? 0.85 : nightEmissive,
             dayEmissiveIntensity: dayEmissive,
           });
         }

@@ -162,6 +162,9 @@ async function bootstrap() {
     const modeCfg = getModeConfig(currentModeId);
     btnHairpins.textContent = cfg.jumpLabel;
     btnStart.textContent = `START ${cfg.shortLabel} • ${modeCfg.nameZh}`;
+    const startH1 = startOverlay.querySelector('h1');
+    if (startH1) startH1.textContent = cfg.nameZh;
+    document.title = `頭文字D — ${cfg.nameZh} | Fast-Boat Drift Simulator`;
     syncNpcSelectorUI();
   }
 
@@ -359,10 +362,16 @@ async function bootstrap() {
     btnTrans.classList.toggle('active', currentTrans === 'manual');
   });
 
-  // Jump straight to the approach before the stage's signature Hairpin zone!
+  // Jump straight to the stage's signature Hairpin / small-street zone!
   btnHairpins.addEventListener('click', () => {
-    const firstHairpin = trackData.points.find((p) => p.isHairpin);
-    const targetS = firstHairpin ? Math.max(trackData.startS, firstHairpin.s - 65) : 360;
+    const cfg = getMapConfig(currentMapId);
+    const matchedSection = cfg.jumpSectionMatch
+      ? trackData.points.find((p) => p.section.includes(cfg.jumpSectionMatch!))
+      : undefined;
+    const firstHairpin = matchedSection ?? trackData.points.find((p) => p.isHairpin);
+    const targetS = firstHairpin
+      ? Math.max(trackData.startS, matchedSection ? firstHairpin.s + 12 : firstHairpin.s - 65)
+      : 360;
     car.resetAtS(targetS);
     actors.reset(targetS);
     vfx.clearSkidMarks();
@@ -473,7 +482,8 @@ async function bootstrap() {
       car.sparkPulse,
       car.x,
       car.y,
-      car.z
+      car.z,
+      car.airHeight
     );
 
     if (started && !switchingMap) {

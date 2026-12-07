@@ -495,10 +495,10 @@ def make_hk_island_textures(font_path):
             for lc in (0.28, 0.72):
                 d = abs(u - lc)
                 if d < 0.14:
-                    darken -= int(10 * (1.0 - d / 0.14))
-            n = rng.randint(-9, 9)
-            b = max(56, min(148, 108 + darken + n))
-            px[x, y] = (b, b + 1, b + 2)
+                    darken -= int(12 * (1.0 - d / 0.14))
+            n = rng.randint(-8, 8)
+            b = max(46, min(118, 80 + darken + n))
+            px[x, y] = (b, b + 1, b + 3)
     draw = ImageDraw.Draw(img)
     # Double yellow no-stopping kerbside lines on BOTH sides of HK Island city streets!
     for base_x in (int(w * 0.032), int(w * 0.944)):
@@ -511,48 +511,61 @@ def make_hk_island_textures(font_path):
     # Iconic gleaming steel HONG KONG TRAMWAY RAILS (叮叮電車雙軌!) embedded right in the tarmac!
     for rail_u in (0.22, 0.34, 0.66, 0.78):
         rx = int(w * rail_u)
-        draw.rectangle([rx - 5, 0, rx + 5, h], fill=(74, 78, 84))
-        draw.rectangle([rx - 2, 0, rx + 2, h], fill=(192, 198, 206))
-    # Subtle yellow-white urban directional lane arrows
-    for frac in (0.28, 0.72):
-        ax = int(w * frac)
-        ay = 560
-        draw.rectangle([ax - 6, ay - 30, ax + 6, ay + 48], fill=(224, 226, 228))
-        draw.polygon([(ax - 20, ay - 26), (ax + 20, ay - 26), (ax, ay - 78)], fill=(224, 226, 228))
+        draw.rectangle([rx - 5, 0, rx + 5, h], fill=(54, 58, 64))
+        draw.rectangle([rx - 2, 0, rx + 2, h], fill=(176, 184, 194))
+    # Authentic Hong Kong LEFT-HAND TRAFFIC lane arrows!
+    # Left lane (0.28) points FORWARD (up), Right lane (0.72) points ONCOMING (down)!
+    ax_l = int(w * 0.28)
+    ay = 560
+    draw.rectangle([ax_l - 6, ay - 28, ax_l + 6, ay + 48], fill=(224, 226, 228))
+    draw.polygon([(ax_l - 20, ay - 24), (ax_l + 20, ay - 24), (ax_l, ay - 76)], fill=(224, 226, 228))
+    ax_r = int(w * 0.72)
+    draw.rectangle([ax_r - 6, ay - 48, ax_r + 6, ay + 28], fill=(210, 212, 216))
+    draw.polygon([(ax_r - 20, ay + 24), (ax_r + 20, ay + 24), (ax_r, ay + 76)], fill=(210, 212, 216))
     img = img.filter(ImageFilter.GaussianBlur(radius=0.35))
     img.save(out_road)
     print(f"[Tex] Saved {out_road}")
 
-    # 2. Classic Wan Chai / Causeway Bay Shophouse & Tong-Lau Facade
+    # 1b. Classic Hong Kong Interlocking Grey-Brick Pedestrian Sidewalk Texture (NO untextured white slabs!)
+    out_sw = os.path.join(TEX_DIR, "hk_sidewalk.png")
+    sw_im = Image.new("RGB", (512, 512), (138, 140, 142))
+    sw_d = ImageDraw.Draw(sw_im)
+    brick_w, brick_h = 32, 16
+    for row in range(512 // brick_h):
+        y0 = row * brick_h
+        x_off = (brick_w // 2) if (row % 2 == 1) else 0
+        for col in range(-1, 512 // brick_w + 1):
+            x0 = col * brick_w + x_off
+            shade = rng.randint(126, 152)
+            tint = rng.randint(-4, 6)
+            sw_d.rectangle([x0 + 1, y0 + 1, x0 + brick_w - 1, y0 + brick_h - 1], fill=(shade + tint, shade + tint, shade))
+    # Subtle kerbstone border strip along left edge (u=0..0.12)
+    for ky in range(0, 512, 64):
+        sw_d.rectangle([0, ky, 44, ky + 62], fill=(166, 168, 170), outline=(104, 106, 110), width=2)
+    sw_im.save(out_sw)
+    print(f"[Tex] Saved {out_sw}")
+
+    # 2. Classic Wan Chai / Causeway Bay Shophouse & Tong-Lau Facade (clean tiling upper floors, zero mid-air shop stripes!)
     out_tl = os.path.join(TEX_DIR, "hk_tonglau_facade.png")
     w, h = 512, 512
-    img = Image.new("RGB", (w, h), (212, 200, 178))
+    img = Image.new("RGB", (w, h), (206, 194, 172))
     draw = ImageDraw.Draw(img)
     cols, rows = 8, 10
     cw, rh = w // cols, h // rows
     for r in range(rows):
         y0 = r * rh
-        if r == rows - 1:
-            # Ground-floor bustling HK street shopfronts (warm lit convenience store / pharmacy / cafe!)
-            draw.rectangle([0, y0, w, h], fill=(42, 46, 54))
-            shop_cols = [(210, 48, 42), (24, 128, 82), (28, 92, 176), (220, 148, 28)]
-            for c in range(0, cols, 2):
-                x0 = c * cw
-                draw.rectangle([x0 + 2, y0 + 2, x0 + cw * 2 - 2, y0 + 18], fill=shop_cols[(c // 2) % 4])
-                draw.rectangle([x0 + 6, y0 + 20, x0 + cw * 2 - 6, h - 4], fill=(242, 226, 174))
-        else:
-            # Classic weathered HK shophouse concrete tiles + dark window frames + iron grilles + AC boxes
-            band_col = rng.choice([(214, 204, 184), (202, 194, 176), (218, 210, 196)])
-            draw.rectangle([0, y0, w, y0 + rh], fill=band_col)
-            draw.rectangle([0, y0, w, y0 + 5], fill=(164, 154, 138))
-            for c in range(cols):
-                x0 = c * cw
-                draw.rectangle([x0 + 7, y0 + 9, x0 + cw - 7, y0 + rh - 10], fill=(64, 70, 78))
-                draw.rectangle([x0 + 11, y0 + 13, x0 + cw - 11, y0 + rh - 14], fill=rng.choice([(46, 54, 64), (72, 86, 98), (112, 122, 128)]))
-                # Window grille crossbars + white AC unit
-                draw.line([(x0 + cw // 2, y0 + 13), (x0 + cw // 2, y0 + rh - 14)], fill=(182, 184, 186), width=2)
-                if rng.random() < 0.78:
-                    draw.rectangle([x0 + 8, y0 + rh - 19, x0 + 24, y0 + rh - 10], fill=(230, 232, 228))
+        band_col = rng.choice([(208, 196, 176), (196, 186, 168), (212, 202, 184), (192, 184, 172)])
+        draw.rectangle([0, y0, w, y0 + rh], fill=band_col)
+        draw.rectangle([0, y0, w, y0 + 5], fill=(154, 144, 128))
+        for c in range(cols):
+            x0 = c * cw
+            draw.rectangle([x0 + 7, y0 + 9, x0 + cw - 7, y0 + rh - 10], fill=(58, 64, 72))
+            win_col = rng.choice([(44, 52, 64), (68, 82, 96), (98, 110, 120), (216, 192, 134)])
+            draw.rectangle([x0 + 11, y0 + 13, x0 + cw - 11, y0 + rh - 14], fill=win_col)
+            # Window grille crossbars + white AC condenser unit
+            draw.line([(x0 + cw // 2, y0 + 13), (x0 + cw // 2, y0 + rh - 14)], fill=(178, 180, 182), width=2)
+            if rng.random() < 0.78:
+                draw.rectangle([x0 + 8, y0 + rh - 19, x0 + 24, y0 + rh - 10], fill=(224, 226, 222))
     img.save(out_tl)
     print(f"[Tex] Saved {out_tl}")
 

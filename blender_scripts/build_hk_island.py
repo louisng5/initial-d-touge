@@ -154,43 +154,78 @@ class SpatialGrid2D:
         return True
 
 
-def section_name_for_pt(pt):
+def section_name_for_pt(pt, frac):
     st = pt.get("street", "")
-    lon = pt["lon"]
-    if lon < 114.159:
-        if "下亞厘畢" in st or "雲咸" in st or "雪廠" in st:
-            return "中環小路 • 雪廠街 / 下亞厘畢道"
-        if "皇后大道中" in st or "畢打" in st:
-            return "中環 • 畢打街 / 皇后大道中"
-        return "中環海濱 / IFC Central"
-    if lon < 114.166:
-        if "花園" in st:
-            return "中銀大廈 / 花園道 BOC Tower"
-        return "金鐘道 / 力寶中心 Admiralty"
-    if lon < 114.173:
-        if "大王" in st or "盧押" in st:
-            return "灣仔小路 • 大王東街 / 盧押道"
+    if frac < 0.14 or "康樂" in st or "畢打" in st or "皇后大道中" in st:
+        return "中環 • 畢打街 / 皇后大道中 Central"
+    if "下亞厘畢" in st or "雪廠" in st or "花園" in st:
+        return "中環半山小路 • 下亞厘畢道 / 中銀大廈"
+    if "金鐘" in st:
+        return "金鐘道 • 力寶中心 / 太古廣場 Admiralty"
+    if "大王" in st or "盧押" in st:
+        return "灣仔小路 • 大王東街 / 盧押道 Wan Chai"
+    if "皇后大道東" in st:
         return "灣仔 • 皇后大道東 / 合和中心"
-    if lon < 114.181:
-        if "駱克" in st or "史釗域" in st:
-            return "灣仔小路 • 駱克道霓虹街 Lockhart"
-        return "灣仔 • 莊士敦道電車路 Johnston"
-    if lon < 114.187:
-        if "波斯富" in st:
-            return "銅鑼灣小路 • 波斯富街 / 時代廣場"
+    if "莊士敦" in st:
+        return "灣仔 • 莊士敦道叮叮電車路 Johnston Rd"
+    if "駱克" in st or "史釗域" in st:
+        return "灣仔小路 • 駱克道霓虹街 Lockhart Rd"
+    if "波斯富" in st:
+        return "銅鑼灣小路 • 波斯富街 / 時代廣場"
+    if "怡和" in st or ("軒尼詩" in st and frac > 0.72):
         return "銅鑼灣 • 怡和街 SOGO 圓形天橋"
-    return "銅鑼灣 • 維多利亞公園終點"
+    if "高士威" in st or frac > 0.88:
+        return "銅鑼灣 • 維多利亞公園終點 Victoria Park"
+    if frac < 0.42:
+        return "金鐘道 • 力寶中心 / 太古廣場 Admiralty"
+    if frac < 0.75:
+        return "灣仔 • 莊士敦道叮叮電車路 Johnston Rd"
+    return "銅鑼灣 • 怡和街 SOGO 圓形天橋"
+
+
+def bare_earth_hk_island_elev(lat, lon, st=""):
+    """
+    Authentic bare-earth Hong Kong Island north-shore street elevation!
+    Avoids SRTM 30m radar spikes bouncing off 250m Central skyscrapers (which falsely
+    reported 106m on flat Queen's Road Central and 41m on flat Luard Road!).
+    """
+    t_lon = max(0.0, min(1.0, (lon - 114.155) / (114.191 - 114.155)))
+    shore_lat = 22.2856 - 0.0028 * t_lon
+    south_m = max(0.0, (shore_lat - lat) * 111132.0)
+    # Reclaimed coastal streets (Wan Chai Johnston/Lockhart/Causeway Bay) sit cleanly at 5.6m..6.8m
+    base = 5.6 + max(0.0, (south_m - 420.0) * 0.012)
+    # Authentic gentle Mid-Levels foothill slope along Lower Albert Rd / Garden Rd (past BOC Tower!)
+    if "下亞厘畢" in st or "花園" in st or "雪廠" in st:
+        midlevels_hill = 9.5 * math.exp(-((lon - 114.1590) / 0.0024) ** 2)
+        base += midlevels_hill
+    elif "金鐘" in st:
+        base += 3.2 * math.exp(-((lon - 114.1620) / 0.0028) ** 2)
+    return min(18.5, max(5.6, base))
 
 
 def build_real_spline(real_data):
-    raw = real_data["road"]
+    raw_all = real_data["road"]
+    # 1. Strip the tight 150m Exchange Square start hook (idx 0..14) so we launch cleanly
+    #    straight down Connaught Place -> Pedder St -> Queen's Rd Central right beside IFC & Jardine House!
+    # 2. Bypass the dead-end 180-deg U-turn loop on Ice House St (idx 56..115) by connecting
+    #    Queen's Rd Central / Ice House St (idx 55) directly into Lower Albert Rd (idx 116) -> Garden Rd!
+    raw = []
+    for idx, pt in enumerate(raw_all):
+        if idx < 15:
+            continue
+        if 56 <= idx <= 115:
+            continue
+        p_copy = dict(pt)
+        p_copy["elev"] = bare_earth_hk_island_elev(pt["lat"], pt["lon"], pt.get("street", ""))
+        raw.append(p_copy)
+
     lat0 = raw[0]["lat"]
     lon0 = raw[0]["lon"]
     cos_lat = math.cos(math.radians(lat0))
     m_per_lat = 111132.0
     m_per_lon = 111320.0 * cos_lat
 
-    ref_idx = min(len(raw) - 1, 3)
+    ref_idx = min(len(raw) - 1, 5)
     de0 = (raw[ref_idx]["lon"] - lon0) * m_per_lon
     dn0 = (raw[ref_idx]["lat"] - lat0) * m_per_lat
     init_bearing = math.atan2(de0, dn0)
@@ -255,14 +290,14 @@ def build_real_spline(real_data):
             out.append(sum(vals[lo:hi]) / (hi - lo))
         return out
 
-    # Gentle corner rounding (win=5, 4) turns raw 90-deg OSM intersection corners into drivable 14-22m racing curves!
-    xs = smooth_arr(smooth_arr([p["x"] for p in resampled], 5), 4)
-    ys = smooth_arr(smooth_arr([p["y"] for p in resampled], 5), 4)
-    zs = smooth_arr(smooth_arr([p["z"] for p in resampled], 12), 10)
+    # Smooth 90-degree city intersections into sweeping, drivable 20-26m racing street curves!
+    xs = smooth_arr(smooth_arr([p["x"] for p in resampled], 8), 6)
+    ys = smooth_arr(smooth_arr([p["y"] for p in resampled], 8), 6)
+    zs = smooth_arr(smooth_arr([p["z"] for p in resampled], 18), 14)
 
-    # Limit max city-slope gradient to realistic 8.5% (Mid-Levels Lower Albert Rd / Garden Rd slope!)
-    max_step_dz = ds * 0.085
-    for _pass in range(14):
+    # Limit max city-slope gradient to realistic gentle 5.5% (Mid-Levels Lower Albert Rd / Garden Rd slope!)
+    max_step_dz = ds * 0.055
+    for _pass in range(12):
         for i in range(1, len(zs)):
             diff = zs[i] - zs[i - 1]
             if diff > max_step_dz:
@@ -275,7 +310,7 @@ def build_real_spline(real_data):
                 zs[i] = zs[i + 1] + max_step_dz
             elif diff < -max_step_dz:
                 zs[i] = zs[i + 1] - max_step_dz
-    zs = smooth_arr(zs, 6)
+    zs = smooth_arr(zs, 8)
 
     samples = []
     cur_s = 0.0
@@ -295,6 +330,7 @@ def build_real_spline(real_data):
         ry = -fx
         heading = math.atan2(fx, fy)
         grade = dz / seg_d
+        frac = i / max(1, n - 1)
         samples.append({
             "s": cur_s,
             "x": xs[i],
@@ -309,7 +345,7 @@ def build_real_spline(real_data):
             "kappa": 0.0,
             "bank": 0.0,
             "gutter": 0,
-            "section": section_name_for_pt(resampled[i]),
+            "section": section_name_for_pt(resampled[i], frac),
             "is_hairpin": False,
             "tram": resampled[i]["tram"],
             "street": resampled[i]["street"],
@@ -466,7 +502,7 @@ def build_hk_island_landmarks_and_vista(samples, real_data, latlon_to_xy, grid, 
 
     # 7. VICTORIA HARBOUR WATER (North of Central/Wan Chai/CWB, lat 22.286..22.304)
     #    + DISTANT KOWLOON PENINSULA SKYLINE & ICC (484m) ACROSS THE HARBOUR!
-    w_lats = (22.2865, 22.3035)
+    w_lats = (22.2820, 22.3060)
     w_lons = (114.135, 114.215)
     h_corners = [
         latlon_to_xy(w_lats[0], w_lons[0]),
@@ -534,20 +570,21 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
                 pass
     finalize_bm(bm_road, "Touge_Road_Asphalt", mats["asphalt"], smooth=True)
 
-    # 2. Raised Hong Kong Sidewalks, Kerbs, Silver Pedestrian Railings & Flat Urban Ground Apron!
+    # 2. Raised Hong Kong Interlocking-Brick Sidewalks, Kerbs, Silver Pedestrian Railings
+    #    & Clean Non-Self-Intersecting Urban Island Base Plane (ZERO 220m sideways ribbon slicing!)
     bm_conc = bmesh.new()
+    uv_conc = bm_conc.loops.layers.uv.new("UVMap")
     bm_rail = bmesh.new()
-    bm_ground = bmesh.new()
     for side in (-1, 1):
         s_rings = []
         r_rings = []
-        g_rings = []
         for pt in samples:
-            # Sidewalk curb & raised pedestrian pavement
+            # Sidewalk curb & raised Hong Kong pedestrian pavement (strictly tight 2.8m sidewalk width!)
             s_prof = [
-                (side * rw, 0.0),
-                (side * (rw + gw), 0.16),
-                (side * (guardrail_off + 2.8), 0.18),
+                (side * rw, 0.0, 0.0),
+                (side * (rw + gw), 0.16, 0.14),
+                (side * (guardrail_off + 2.8), 0.18, 1.0),
+                (side * (guardrail_off + 2.95), -2.5, 1.15),
             ]
             # Iconic HK Silver Metal Pedestrian Railing along sidewalk edge!
             r_prof = [
@@ -556,27 +593,27 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
                 (side * (guardrail_off + 0.07), 1.06),
                 (side * (guardrail_off + 0.07), 0.16),
             ]
-            # Flat Hong Kong urban city floor extending 220m outward on both sides!
-            g_prof = [
-                (side * (guardrail_off + 2.8), 0.12),
-                (side * 65.0, -0.35),
-                (side * 220.0, -0.8),
-            ]
-            s_rings.append([bm_conc.verts.new(sample_point(pt, lat, dz)) for lat, dz in s_prof])
+            s_rings.append([(bm_conc.verts.new(sample_point(pt, lat, dz)), u_s, pt["s"] / 6.0) for lat, dz, u_s in s_prof])
             r_rings.append([bm_rail.verts.new(sample_point(pt, lat, dz)) for lat, dz in r_prof])
-            g_rings.append([bm_ground.verts.new(sample_point(pt, lat, dz)) for lat, dz in g_prof])
 
-        for arr, bm_t in ((s_rings, bm_conc), (g_rings, bm_ground)):
-            for i in range(len(arr) - 1):
-                r0, r1 = arr[i], arr[i + 1]
-                for j in range(len(r0) - 1):
-                    try:
-                        if side == 1:
-                            bm_t.faces.new((r0[j], r0[j + 1], r1[j + 1], r1[j]))
-                        else:
-                            bm_t.faces.new((r0[j + 1], r0[j], r1[j], r1[j + 1]))
-                    except ValueError:
-                        pass
+        for i in range(len(s_rings) - 1):
+            r0, r1 = s_rings[i], s_rings[i + 1]
+            for j in range(len(r0) - 1):
+                v00, u00, t00 = r0[j]
+                v01, u01, t01 = r0[j + 1]
+                v11, u11, t11 = r1[j + 1]
+                v10, u10, t10 = r1[j]
+                try:
+                    if side == 1:
+                        f = bm_conc.faces.new((v00, v01, v11, v10))
+                        uvs = [(u00, t00), (u01, t01), (u11, t11), (u10, t10)]
+                    else:
+                        f = bm_conc.faces.new((v01, v00, v10, v11))
+                        uvs = [(u01, t01), (u00, t00), (u10, t10), (u11, t11)]
+                    for lp, uv in zip(f.loops, uvs):
+                        lp[uv_conc].uv = uv
+                except ValueError:
+                    pass
         for i in range(len(r_rings) - 1):
             r0, r1 = r_rings[i], r_rings[i + 1]
             for j in range(4):
@@ -586,11 +623,27 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
                 except ValueError:
                     pass
 
-    finalize_bm(bm_conc, "Touge_Guardrails", mats["concrete"])
+    # Clean, single flat dark-asphalt Hong Kong Island land slab strictly south of Victoria Harbour seawall
+    # and strictly BELOW every road (z = 4.6m < min road 5.6m!) -> ZERO floating sheets, ZERO buried roads,
+    # and Victoria Harbour blue water stays 100% open & visible to the North!
+    bm_ground = bmesh.new()
+    land_quad = [
+        latlon_to_xy(22.2720, 114.1420),
+        latlon_to_xy(22.2720, 114.2050),
+        latlon_to_xy(22.2832, 114.2050),
+        latlon_to_xy(22.2862, 114.1420),
+    ]
+    gv = [bm_ground.verts.new(Vector((gx, gy, 4.6))) for gx, gy in land_quad]
+    try:
+        bm_ground.faces.new(gv)
+    except ValueError:
+        pass
+
+    finalize_bm(bm_conc, "Touge_Guardrails", mats["sidewalk"])
     finalize_bm(bm_rail, "HK_Ped_Railings", mats["post_steel"])
     finalize_bm(bm_ground, "HK_Kowloon_Ground", mats["urban_ground"])
 
-    # 3. ALL ~700 REAL OPENSTREETMAP HONG KONG ISLAND BUILDINGS — UV-MAPPED BY REAL DISTRICT!
+    # 3. DEDUPLICATED REAL OPENSTREETMAP HONG KONG ISLAND BUILDINGS — ZERO Z-FIGHTING!
     bm_glass = bmesh.new()
     uv_glass = bm_glass.loops.layers.uv.new("UVMap")
     bm_gold = bmesh.new()
@@ -602,13 +655,33 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
     bm_windows = bmesh.new()
     rng = random.Random(2026)
 
+    # Hero landmark exclusion centers so OSM footprints never Z-fight with custom 3D hero landmarks!
+    hero_exclusions = [
+        (latlon_to_xy(22.2852, 114.1592), 38.0),  # Two IFC
+        (latlon_to_xy(22.2793, 114.1615), 34.0),  # Bank of China Tower
+        (latlon_to_xy(22.2795, 114.1633), 28.0),  # Lippo Centre
+        (latlon_to_xy(22.2745, 114.1717), 28.0),  # Hopewell Centre
+        (latlon_to_xy(22.2801, 114.1737), 34.0),  # Central Plaza
+    ]
+
+    # Sort tallest first & deduplicate overlapping OSM building/podium polygons (eliminates Z-fighting 100%!)
+    raw_bldgs = sorted(real_data.get("buildings", []), key=lambda b: (-float(b.get("height", 30.0)), float(b.get("dist_m", 50.0))))
+    placed_footprints = []  # (cx, cy, rad_m)
     placed_buildings = 0
-    for idx, b in enumerate(real_data.get("buildings", [])):
+    for idx, b in enumerate(raw_bldgs):
         ring_xy = [latlon_to_xy(p[0], p[1]) for p in b["ring"]]
-        # Check EVERY vertex, edge midpoint/quarter-point AND centroid so NO overhead podium bridge
-        # (like Queensway Plaza / Pacific Place) can EVER straddle or cross the road!
         cx = sum(p[0] for p in ring_xy) / len(ring_xy)
         cy = sum(p[1] for p in ring_xy) / len(ring_xy)
+        rad_m = max(4.0, max(math.hypot(px - cx, py - cy) for px, py in ring_xy))
+
+        # Skip if overlapping a custom hero landmark
+        if any(math.hypot(cx - hx, cy - hy) < (hr + rad_m * 0.5) for (hx, hy), hr in hero_exclusions):
+            continue
+        # Skip if overlapping an already-placed taller OSM building footprint (NO Z-fighting!)
+        if any(math.hypot(cx - ox, cy - oy) < (rad_m + orad) * 0.72 for ox, oy, orad in placed_footprints):
+            continue
+
+        # Check EVERY vertex, edge point every 6m AND centroid for strict road clearance!
         check_pts = [(cx, cy)]
         m_r = len(ring_xy)
         for k in range(m_r):
@@ -620,14 +693,16 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
             for st_i in range(1, steps):
                 tf = st_i / steps
                 check_pts.append((x0 + (x1 - x0) * tf, y0 + (y1 - y0) * tf))
-        if any(not grid.is_clear_of_all_roads(vx, vy, guardrail_off + 2.4) for vx, vy in check_pts):
+        if any(not grid.is_clear_of_all_roads(vx, vy, guardrail_off + 2.8) for vx, vy in check_pts):
             continue
-        base_elev = float(b.get("base_elev", 8.0))
+
+        placed_footprints.append((cx, cy, rad_m))
         real_h = float(b.get("height", 45.0))
-        base_z = base_elev - 8.0
+        base_elev = 4.6
+        base_z = 2.0
         top_z = base_elev + real_h
         h_total = top_z - base_z
-        if h_total < 8.0:
+        if h_total < 10.0:
             continue
 
         clon = b["clon"]
@@ -731,22 +806,22 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
     for i, pt in enumerate(samples):
         rot_z = Matrix.Rotation(-pt["heading"], 4, "Z")
 
-        # A. Classic HK Urban Streetlamps on alternating sides every ~36m
-        if i > 4 and i < n_s - 4 and (i % 18 == 0):
-            side = -1 if ((i // 18) % 2 == 0) else 1
-            base = sample_point(pt, side * (guardrail_off + 0.45), 0.16)
-            pole_h = 7.2
+        # A. Classic HK Urban Streetlamps cleanly set back on the sidewalk every ~34m
+        if i > 4 and i < n_s - 4 and (i % 17 == 0):
+            side = -1 if ((i // 17) % 2 == 0) else 1
+            base = sample_point(pt, side * (guardrail_off + 0.95), 0.18)
+            pole_h = 7.4
             bmesh.ops.create_cube(
                 bm_poles, size=1.0,
                 matrix=Matrix.Translation(base + Vector((0, 0, pole_h * 0.5))) @ Matrix.Diagonal((0.15, 0.15, pole_h, 1.0)),
             )
             arm_dir = Vector((-side * pt["rx"], -side * pt["ry"], 0.0))
-            arm_c = base + Vector((0, 0, pole_h - 0.12)) + arm_dir * 1.15
+            arm_c = base + Vector((0, 0, pole_h - 0.12)) + arm_dir * 1.45
             bmesh.ops.create_cube(
                 bm_poles, size=1.0,
-                matrix=Matrix.Translation(arm_c) @ rot_z @ Matrix.Diagonal((2.3, 0.12, 0.12, 1.0)),
+                matrix=Matrix.Translation(arm_c) @ rot_z @ Matrix.Diagonal((2.9, 0.12, 0.12, 1.0)),
             )
-            bulb_p = base + Vector((0, 0, pole_h - 0.24)) + arm_dir * 2.15
+            bulb_p = base + Vector((0, 0, pole_h - 0.24)) + arm_dir * 2.75
             bmesh.ops.create_cube(
                 bm_bulbs, size=1.0,
                 matrix=Matrix.Translation(bulb_p) @ rot_z @ Matrix.Diagonal((0.76, 0.30, 0.14, 1.0)),
@@ -758,12 +833,12 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
                 "is_hairpin": pt["is_hairpin"],
             })
 
-        # B. Iconic Hong Kong Overhanging Bilingual Street Signboards in Wan Chai & Causeway Bay (小路必備街景!)
-        if i > 18 and i < n_s - 18 and (i % 24 == 10) and pt["lon"] >= 114.166:
+        # B. Iconic Hong Kong Overhanging Bilingual Street Signboards across Central, Wan Chai & Causeway Bay!
+        if i > 14 and i < n_s - 18 and (i % 22 == 10):
             for side in (-1, 1):
-                if rng.random() < 0.72:
-                    s_idx = ((i // 24) + (0 if side == -1 else 1)) % 4
-                    sh_z = rng.uniform(5.2, 7.6)  # Strictly > 4.6m clearance above road!
+                if rng.random() < 0.78:
+                    s_idx = ((i // 22) + (0 if side == -1 else 1)) % 4
+                    sh_z = rng.uniform(5.3, 7.6)  # Strictly > 4.6m clearance above road!
                     sw = rng.uniform(2.8, 3.8)
                     sh = rng.uniform(1.25, 1.65)
                     # Protrude from sidewalk building wall slightly over the outer curb!
@@ -795,12 +870,12 @@ def build_hk_island_world(samples, grid, real_data, latlon_to_xy, mats):
                         p_back + r_vec * (sw * 0.5) + Vector((0, 0, sh * 0.5)),
                     )
 
-        # C. Iconic Hong Kong Double-Decker Ding-Ding Trams (叮叮電車) parked on roadside tram stops!
-        if i > 60 and i < n_s - 60 and (i % 240 == 90) and pt["lon"] >= 114.160:
-            t_side = 1 if (i % 480 == 90) else -1
+        # C. Iconic Hong Kong Double-Decker Ding-Ding Trams (叮叮電車) parked on roadside tram stops across HK Island!
+        if i > 35 and i < n_s - 45 and (i % 190 == 70):
+            t_side = 1 if (i % 380 == 70) else -1
             tc = sample_point(pt, t_side * (guardrail_off + 2.2), 0.18)
             if grid.is_clear_of_all_roads(tc.x, tc.y, guardrail_off + 1.0):
-                t_bm = bm_tram_green if (i % 480 == 90) else bm_tram_red
+                t_bm = bm_tram_green if (i % 380 == 70) else bm_tram_red
                 # Classic narrow, tall HK double-decker Ding-Ding tram silhouette (2.0m wide x 9.2m long x 4.4m tall!)
                 bmesh.ops.create_cube(
                     t_bm, size=1.0,
@@ -1057,8 +1132,9 @@ def main():
     clear_scene()
     mats = {
         "asphalt": make_material("Mat_HKAsphalt", color=(1.0, 1.0, 1.0, 1.0), roughness=0.78, image_path=os.path.join(TEX_DIR, "hk_island_asphalt.png")),
+        "sidewalk": make_material("Mat_HKSidewalk", color=(1.0, 1.0, 1.0, 1.0), roughness=0.88, image_path=os.path.join(TEX_DIR, "hk_sidewalk.png")),
         "concrete": make_material("Mat_HKConcrete", color=(0.56, 0.57, 0.55, 1.0), roughness=0.88),
-        "urban_ground": make_material("Mat_KowloonGround", color=(0.24, 0.25, 0.27, 1.0), roughness=0.95),
+        "urban_ground": make_material("Mat_KowloonGround", color=(0.14, 0.15, 0.17, 1.0), roughness=0.95),
         "hk_hillside": make_material("Mat_HKHillside", color=(0.075, 0.145, 0.064, 1.0), roughness=0.95),
         "harbour_water": make_material("Mat_HKVictoriaHarbour", color=(0.22, 0.50, 0.72, 1.0), roughness=0.35),
         "post_steel": make_material("Mat_PostSteel", color=(0.54, 0.56, 0.58, 1.0), metallic=0.65, roughness=0.45),

@@ -209,7 +209,8 @@ export class DriftVFX {
     sparkPulse = 0,
     carX = 0,
     carY = 0,
-    carZ = 0
+    carZ = 0,
+    airHeight = 0
   ) {
     // 1. Spawn tire smoke & rubber skid marks for each skidding tire
     this.smokeSpawnAccum += dt;
@@ -223,16 +224,17 @@ export class DriftVFX {
       const w = wheels[i];
       const contactY = w.worldY - 0.275;
 
-      // Skid marks on tarmac (zero per-frame Vector3 allocation)
-      if (w.skidIntensity > 0.14 && w.loadFz > 200) {
+      // Skid marks on tarmac (never emit while airborne or across large crash jumps!)
+      if (airHeight < 0.12 && w.skidIntensity > 0.14 && w.loadFz > 350) {
         this.curWheelScratch.set(w.worldX, contactY + 0.03, w.worldZ);
         if (this.hasPrevWheel[i]) {
           const prev = this.prevWheelPos[i];
           const distSq = prev.distanceToSquared(this.curWheelScratch);
-          if (distSq > 0.0196 && distSq < 9.0) {
+          const dy = Math.abs(this.curWheelScratch.y - prev.y);
+          if (distSq > 0.0196 && distSq < 2.25 && dy < 0.22) {
             this.addSkidQuad(prev, this.curWheelScratch, rightX, rightZ, 0.105);
             prev.copy(this.curWheelScratch);
-          } else if (distSq >= 9.0) {
+          } else if (distSq >= 2.25 || dy >= 0.22) {
             prev.copy(this.curWheelScratch);
           }
         } else {

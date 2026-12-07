@@ -229,14 +229,14 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     expect(peakNpcAir).toBeGreaterThan(0.8);
   });
 
-  it('loads real 5.3 km HK Island Central -> Wan Chai small streets -> Causeway Bay map with HK Taxis, Minibuses & Buses', () => {
+  it('loads real 4.54 km HK Island Central -> Wan Chai small streets -> Causeway Bay map with HK Taxis, Minibuses & Buses', () => {
     const hkiPath = path.resolve(__dirname, '../../public/data/track_hkisland.json');
     const raw = JSON.parse(fs.readFileSync(hkiPath, 'utf-8')) as TrackData;
     const track = new TougeTrack(raw);
     const player = new FastBoatDriftCar(track);
     const actors = new TougeActorsManager(track, 'hkisland', 'traffic-run');
 
-    expect(raw.totalLength).toBeGreaterThan(5000);
+    expect(raw.totalLength).toBeGreaterThan(4400);
     expect(raw.points.length).toBeGreaterThan(2000);
     expect(actors.npcs.length).toBeGreaterThanOrEqual(12);
     expect(actors.npcs.some((n) => n.style === 'hk-taxi')).toBe(true);
