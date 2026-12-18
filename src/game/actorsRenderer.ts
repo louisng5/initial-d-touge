@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactShadow } from './contactShadow';
 import { RivalProfile } from './modes';
 import { TimeOfDay } from './sceneManager';
 import { NpcCarState, NpcCarStyle, RivalState, TougeActorsManager } from './trafficAndRival';
@@ -13,6 +14,7 @@ interface RivalRig {
 
 interface NpcRig {
   id: number;
+  shadow: THREE.Mesh;
   root: THREE.Group;
   wheels: THREE.Object3D[];
   beams: THREE.Object3D[];
@@ -636,6 +638,7 @@ export class TougeActorsRenderer {
     root.add(marker);
 
     const wheels = this.addWheels(root, 0.80, [-1.28, 1.28], 0.31, false);
+    root.add(contactShadow(1.85, 4.4));
     return { root, brakeMat, wheels, marker, beams };
   }
 
@@ -805,7 +808,9 @@ export class TougeActorsRenderer {
       beams.push(beam);
     }
 
-    return { id: npc.id, root, wheels, beams };
+    const shadow = contactShadow(2 * npc.halfWidth, 2 * npc.halfLength);
+    root.add(shadow);
+    return { id: npc.id, root, wheels, beams, shadow };
   }
 
   public update(actors: TougeActorsManager, playerX: number, playerZ: number, timeSec: number) {
@@ -838,6 +843,7 @@ export class TougeActorsRenderer {
         continue;
       }
       rig.root.visible = true;
+      rig.shadow.visible = !npc.crashed;
       rig.root.position.set(npc.x, npc.y, npc.z);
       rig.root.rotation.order = 'YXZ';
       rig.root.rotation.set(npc.pitch, npc.yaw, npc.roll);

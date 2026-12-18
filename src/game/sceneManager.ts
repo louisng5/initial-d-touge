@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactShadow } from './contactShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { TougeMapConfig } from '../physics/maps';
@@ -27,6 +28,7 @@ export class TougeSceneManager {
   public readonly camera: THREE.PerspectiveCamera;
 
   private carRoot = new THREE.Group();
+  private shadow = contactShadow(1.72, 4.25);
   private carLoaded = false;
   private activeTrackGroup: THREE.Object3D | null = null;
   private activeMapCfg: TougeMapConfig | null = null;
@@ -133,7 +135,7 @@ export class TougeSceneManager {
     this.tailGlow = new THREE.PointLight(0xff1e1e, 4.5, 9, 1.6);
     this.tailGlow.position.set(0, 0.72, 2.35);
 
-    this.scene.add(this.carRoot);
+    this.scene.add(this.carRoot, this.shadow);
 
     this.applyTimeOfDay('day');
 
@@ -433,14 +435,6 @@ export class TougeSceneManager {
   }
 
   public async switchTrackScene(modelUrl: string, lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
-    this.lampData = lamps;
-    this.activeMapCfg = mapCfg ?? null;
-
-    if (this.activeTrackGroup) {
-      this.scene.remove(this.activeTrackGroup);
-      this.activeTrackGroup = null;
-    }
-
     let trackScene = this.trackCache.get(modelUrl);
     if (!trackScene) {
       const trackGltf = await this.gltfLoader.loadAsync(modelUrl);
@@ -551,6 +545,12 @@ export class TougeSceneManager {
       this.trackNightOnlyNodes.set(modelUrl, nightOnly);
     }
 
+    // Commit the swap only once the replacement is ready. A failed request
+    // leaves the active track, lights and time of day intact.
+    if (this.activeTrackGroup) this.scene.remove(this.activeTrackGroup);
+    this.lampData = lamps;
+    this.lampUpdateCounter = 7;
+    this.activeMapCfg = mapCfg ?? null;
     this.scene.add(trackScene);
     this.activeTrackGroup = trackScene;
     this.applyTimeOfDay(this.timeOfDay);
@@ -624,6 +624,13 @@ export class TougeSceneManager {
     this.camLookSmooth.set(lookX, Math.max(car.y + 1.15, lookGround.elevationY + 1.25), lookZ);
   }
 
+  /** Centre the chase view in the uncovered portion of the stage selector. */
+  public setPreviewInset(pixels: number) {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (pixels > 0) this.camera.setViewOffset(w, h, -pixels / 2, 0, w, h);
+    else this.camera.clearViewOffset();
+  }
+
   public getExhaustWorldPosition(): THREE.Vector3 | null {
     if (!this.exhaustTip) return null;
     this.exhaustTip.getWorldPosition(this.exhaustWorldVec);
@@ -632,6 +639,11 @@ export class TougeSceneManager {
 
   public update(dt: number, car: FastBoatDriftCar, brakeInput: number) {
     this.carRoot.position.set(car.x, car.y, car.z);
+    const road = car.trackProj;
+    this.shadow.position.set(car.x, road.elevationY + 0.065, car.z);
+    this.shadow.rotation.set(Math.atan(road.grade), -Math.atan2(road.fx, -road.fz), -road.bank, 'YXZ');
+    this.shadow.rotateY(car.yaw - this.shadow.rotation.y);
+    this.shadow.visible = car.airHeight < 1.2;
     this.carRoot.quaternion.set(car.qx, car.qy, car.qz, car.qw);
 
     if (this.chassisNode) {

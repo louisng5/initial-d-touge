@@ -94,6 +94,7 @@ export class TougeHUD {
     this.finishTitleEl = document.getElementById('finish-title');
     this.waterPctEl = document.getElementById('water-pct')!;
     this.telemetryPanelEl = document.getElementById('telemetry-panel')!;
+    this.toggleTelemetry();
     this.finishModalEl = document.getElementById('finish-modal')!;
     this.finishSummaryEl = document.getElementById('finish-summary')!;
     this.stageTitleEl = document.getElementById('hud-stage-title')!;
@@ -208,7 +209,8 @@ export class TougeHUD {
     actors?: ActorsHudSnapshot,
     fps?: number,
     isNight = false,
-    isCrashAirborne = false
+    isCrashAirborne = false,
+    practice = false
   ) {
     this.frameCounter++;
 
@@ -224,7 +226,7 @@ export class TougeHUD {
 
     // Timing & Stage Progress
     this.timeEl.textContent = this.formatTime(tel.lapTime);
-    this.bestTimeEl.textContent = tel.bestLapTime !== null ? this.formatTime(tel.bestLapTime) : '--:--.--';
+    this.bestTimeEl.textContent = practice ? '練習' : tel.bestLapTime !== null ? this.formatTime(tel.bestLapTime) : '--:--.--';
     this.sectionEl.textContent = tel.section;
     const totalKm = (this.trackData.finishS - this.trackData.startS) / 1000;
     const curKm = Math.max(0, Math.min(totalKm, (tel.progressPct / 100) * totalKm));
@@ -297,7 +299,7 @@ export class TougeHUD {
                 ? `YOU WIN! 擊敗 ${actors.rivalName}!`
                 : `RIVAL WINS • 敗給 ${actors.rivalName}`;
           } else {
-            this.finishTitleEl.textContent = 'DOWNHILL COMPLETE!';
+            this.finishTitleEl.textContent = practice ? '練習完成' : 'STAGE COMPLETE!';
           }
         }
         const extraTraffic = actors?.hasTraffic

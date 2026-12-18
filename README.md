@@ -56,3 +56,15 @@ npm test
 | `C` | `Y` | Cycle Camera |
 | `T` | — | Toggle 240Hz Pacejka Telemetry |
 | `R` / `Backspace` | — | Reset to Start / Reset On-Track |
+
+### Stage selection and practice
+
+The selector shows the active 3D scene. A URL such as `/?map=lungcheung` opens that
+course directly. The URL updates after each successful change. In a race, expand
+**賽道設定 · SETUP** to switch course, mode or traffic. **T** toggles telemetry.
+The red section button starts a fresh practice run that cannot set a full-course
+best. **Backspace** recovers the car in place. **R** starts a full run.
+
+The driving loop uses `FastBoatDriftCar` (120 Hz fixed timestep). The Pacejka and
+Jolt implementations have their own tests. Drive logging runs only on the Vite
+development server.

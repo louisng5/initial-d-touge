@@ -57,10 +57,12 @@ export class FlightRecorder {
     this.sampleAccum = 0;
     this.flushAccum = 0;
     this.elapsed = 0;
+    if (!import.meta.env.DEV) return;
     fetch('/api/telemetry/clear', { method: 'POST' }).catch(() => {});
   }
 
   public record(dt: number, input: ControlInput, car: FastBoatDriftCar) {
+    if (!import.meta.env.DEV) return;
     this.elapsed += dt;
     this.sampleAccum += dt;
     this.flushAccum += dt;
