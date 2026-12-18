@@ -400,3 +400,26 @@ describe('Fast-Boat Momentum Drift Physics Engine', () => {
     expect(peakFastRoll).toBeGreaterThan(1.5);
   });
 });
+
+describe('Stage practice', () => {
+  it('starts fresh, survives recovery and cannot replace a full-course time', () => {
+    const track = loadAkinaTrack();
+    const car = new FastBoatDriftCar(track);
+    car.bestLapTime = 98;
+    car.lapTime = 50;
+    car.driftScore = 300;
+    car.startRun(track.data.finishS - 1);
+    expect(car.lapTime).toBe(0);
+    expect(car.driftScore).toBe(0);
+    car.resetAtS(car.trackProj.s);
+    expect(car.practiceRun).toBe(true);
+    for (let i = 0; i < 180 && !car.runFinished; i++) {
+      car.update(1 / 60, { throttle: 1, brake: 0, steer: 0, handbrake: 0, clutch: 0 });
+    }
+    expect(car.runFinished).toBe(true);
+    expect(car.bestLapTime).toBe(98);
+    car.resetToStart();
+    expect(car.practiceRun).toBe(false);
+    expect(car.runFinished).toBe(false);
+  });
+});

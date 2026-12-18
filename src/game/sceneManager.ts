@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import { contactShadow } from './contactShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { TougeMapConfig } from '../physics/maps';
+import { WestboundRoute7 } from '../physics/route7';
+import { TougeTrack } from '../physics/track';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
@@ -27,8 +30,10 @@ export class TougeSceneManager {
   public readonly camera: THREE.PerspectiveCamera;
 
   private carRoot = new THREE.Group();
+  private shadow = contactShadow(1.72, 4.25);
   private carLoaded = false;
   private activeTrackGroup: THREE.Object3D | null = null;
+  private route7?: ReturnType<typeof import('./route7').dressRoute7>;
   private activeMapCfg: TougeMapConfig | null = null;
   private trackCache = new Map<string, THREE.Object3D>();
   private trackMatCache = new Map<string, TrackDayNightEntry[]>();
@@ -133,7 +138,7 @@ export class TougeSceneManager {
     this.tailGlow = new THREE.PointLight(0xff1e1e, 4.5, 9, 1.6);
     this.tailGlow.position.set(0, 0.72, 2.35);
 
-    this.scene.add(this.carRoot);
+    this.scene.add(this.carRoot, this.shadow);
 
     this.applyTimeOfDay('day');
 
@@ -340,7 +345,7 @@ export class TougeSceneManager {
       const dayFog = isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
-          ? 0.00024
+          ? 0.00135
           : mapCfg?.id === 'hkisland'
             ? 0.00032
             : mapCfg?.id === 'wangan'
@@ -350,7 +355,9 @@ export class TougeSceneManager {
       this.scene.fog = new THREE.FogExp2(dayFog, dayFogDensity);
       if (this.skyDome) {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
-        sm.map = this.skyDayTex;
+        const coastal = mapCfg?.id === 'lungcheung';
+        sm.map = coastal && this.route7 ? this.route7.sky : this.skyDayTex;
+        sm.toneMapped = !coastal;
         sm.needsUpdate = true;
         this.skyDome.visible = true;
       }
@@ -385,10 +392,11 @@ export class TougeSceneManager {
       if (this.starDome) this.starDome.visible = true;
       if (this.skyDome) {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
+        sm.toneMapped = true;
         sm.map = this.skyNightTex;
         sm.needsUpdate = true;
         this.skyDome.visible =
-          mapCfg?.id === 'lungcheung' || mapCfg?.id === 'hkisland' || mapCfg?.id === 'wangan';
+          mapCfg?.id === 'hkisland' || mapCfg?.id === 'wangan';
       }
 
       if (!this.nightLightsAttached) {
@@ -412,6 +420,7 @@ export class TougeSceneManager {
           e.mat.emissiveIntensity = isDay ? e.dayEmissiveIntensity : e.nightEmissiveIntensity;
         }
       }
+      if (mapCfg.id === 'lungcheung') this.route7?.setLighting(isDay);
       const nightNodes = this.trackNightOnlyNodes.get(mapCfg.modelUrl);
       if (nightNodes) {
         for (const node of nightNodes) {
@@ -421,26 +430,18 @@ export class TougeSceneManager {
     }
   }
 
-  public async loadBlenderAssets(lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
+  public async loadBlenderAssets(track: TougeTrack, mapCfg: TougeMapConfig) {
     if (!this.carLoaded) {
       const carGltf = await this.gltfLoader.loadAsync('/models/ae86_trueno.glb');
       this.mountAE86Scene(carGltf.scene);
       this.carLoaded = true;
     }
 
-    const modelUrl = mapCfg?.modelUrl ?? '/models/akina_downhill.glb';
-    await this.switchTrackScene(modelUrl, lamps, mapCfg);
+    await this.switchTrackScene(track, mapCfg);
   }
 
-  public async switchTrackScene(modelUrl: string, lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
-    this.lampData = lamps;
-    this.activeMapCfg = mapCfg ?? null;
-
-    if (this.activeTrackGroup) {
-      this.scene.remove(this.activeTrackGroup);
-      this.activeTrackGroup = null;
-    }
-
+  public async switchTrackScene(track: TougeTrack, mapCfg: TougeMapConfig) {
+    const { modelUrl } = mapCfg;
     let trackScene = this.trackCache.get(modelUrl);
     if (!trackScene) {
       const trackGltf = await this.gltfLoader.loadAsync(modelUrl);
@@ -546,11 +547,22 @@ export class TougeSceneManager {
         }
       });
 
+      if (mapCfg.id === 'lungcheung') {
+        const { dressRoute7 } = await import('./route7');
+        const west = track instanceof WestboundRoute7 ? track : new WestboundRoute7(track);
+        this.route7 = dressRoute7(trackGltf.scene, west.east, west);
+      }
       this.trackCache.set(modelUrl, trackScene);
       this.trackMatCache.set(modelUrl, matEntries);
       this.trackNightOnlyNodes.set(modelUrl, nightOnly);
     }
 
+    // Commit the swap only once the replacement is ready. A failed request
+    // leaves the active track, lights and time of day intact.
+    if (this.activeTrackGroup) this.scene.remove(this.activeTrackGroup);
+    this.lampData = track.data.lamps;
+    this.lampUpdateCounter = 7;
+    this.activeMapCfg = mapCfg ?? null;
     this.scene.add(trackScene);
     this.activeTrackGroup = trackScene;
     this.applyTimeOfDay(this.timeOfDay);
@@ -624,6 +636,13 @@ export class TougeSceneManager {
     this.camLookSmooth.set(lookX, Math.max(car.y + 1.15, lookGround.elevationY + 1.25), lookZ);
   }
 
+  /** Centre the chase view in the uncovered portion of the stage selector. */
+  public setPreviewInset(pixels: number) {
+    const { clientWidth: w, clientHeight: h } = this.renderer.domElement;
+    if (pixels > 0) this.camera.setViewOffset(w, h, -pixels / 2, 0, w, h);
+    else this.camera.clearViewOffset();
+  }
+
   public getExhaustWorldPosition(): THREE.Vector3 | null {
     if (!this.exhaustTip) return null;
     this.exhaustTip.getWorldPosition(this.exhaustWorldVec);
@@ -632,6 +651,11 @@ export class TougeSceneManager {
 
   public update(dt: number, car: FastBoatDriftCar, brakeInput: number) {
     this.carRoot.position.set(car.x, car.y, car.z);
+    const road = car.trackProj;
+    this.shadow.position.set(car.x, road.elevationY + 0.065, car.z);
+    this.shadow.rotation.set(Math.atan(road.grade), -Math.atan2(road.fx, -road.fz), -road.bank, 'YXZ');
+    this.shadow.rotateY(car.yaw - this.shadow.rotation.y);
+    this.shadow.visible = car.airHeight < 1.2;
     this.carRoot.quaternion.set(car.qx, car.qy, car.qz, car.qw);
 
     if (this.chassisNode) {
@@ -796,9 +820,9 @@ export class TougeSceneManager {
       const lookZ = car.z + carFwdZ * 24;
       const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 0.25 + shakeX * 0.4,
+        car.x + carFwdX * 0.92 + shakeX * 0.4,
         car.y + 1.18 + shakeY * 0.4,
-        car.z + carFwdZ * 0.25
+        car.z + carFwdZ * 0.92
       );
       this.camera.lookAt(
         lookX,
@@ -810,9 +834,9 @@ export class TougeSceneManager {
       const lookZ = car.z + carFwdZ * 26;
       const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 1.95 + shakeX * 0.35,
+        car.x + carFwdX * 2.22 + shakeX * 0.35,
         car.y + 0.58 + shakeY * 0.35,
-        car.z + carFwdZ * 1.95
+        car.z + carFwdZ * 2.22
       );
       this.camera.lookAt(
         lookX,

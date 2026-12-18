@@ -56,3 +56,51 @@ npm test
 | `C` | `Y` | Cycle Camera |
 | `T` | — | Toggle 240Hz Pacejka Telemetry |
 | `R` / `Backspace` | — | Reset to Start / Reset On-Track |
+
+### Stage selection and practice
+
+The selector shows the active 3D scene. A URL such as `/?map=lungcheung` opens that
+course directly. The URL updates after each successful change. In a race, expand
+**賽道設定 · SETUP** to switch course, mode or traffic. **T** toggles telemetry.
+The red section button starts a fresh practice run that cannot set a full-course
+best. **Backspace** recovers the car in place. **R** starts a full run.
+
+The driving loop uses `FastBoatDriftCar` (120 Hz fixed timestep). The Pacejka and
+Jolt implementations have their own tests. Drive logging runs only on the Vite
+development server.
+
+### 龍翔道 · Route 7
+
+Choose **龍翔道 HK** to drive west from Kowloon Bay via Wong Tai Sin to Kwai Chung
+(9.55 km). The direction selector also offers the original eastbound drive from
+Kwai Chung to Kwun Tong (12.69 km). Both use the same track model. Press **C** for
+the hood view and **L** to switch between day and night.
+
+| Start | URL |
+| --- | --- |
+| 九龍灣 · full westbound course | `/?map=lungcheung&direction=west` |
+| 彩虹交匯處 | `/?map=lungcheung&section=choi-hung` |
+| 鑽石山 | `/?map=lungcheung&section=diamond-hill` |
+| 黃大仙中心 | `/?map=lungcheung&section=wong-tai-sin` |
+| 獅子山隧道口 | `/?map=lungcheung&section=lion-rock` |
+| 龍翔道觀景台 | `/?map=lungcheung&section=lookout` |
+| 呈祥道 | `/?map=lungcheung&section=ching-cheung` |
+| 荔枝角 | `/?map=lungcheung&section=lai-chi-kok` |
+| 葵涌 · full eastbound course | `/?map=lungcheung&direction=east` |
+
+The westbound drive follows the opposite carriageway in the shipped
+`hk_lungcheung.glb`. The route uses the part of the reference drive that overlaps
+the game. The local streets before the highway and the onward drive to the port
+are outside the playable course. Signs describe scenery along a single route.
+Exits do not branch.
+
+Frame 241 informed the Diamond Hill gantry and yellow footbridge, frame 295 the
+curved glass walk at Temple Mall, and frames 349–367 the sound screens. Object
+placement is approximate. All new scenery is generated at runtime from code.
+No dashcam images or network requests for reference footage are needed.
+
+For map edits, distances in scenery definitions are metres along the original
+eastbound path. `WestboundRoute7.atStation()` converts these positions to the
+measured distance along the 11.4 m wide westbound road. The GLB and track JSON
+must use matching alignments. Run `npm test` to check lane projection, all seven
+practice starts and a full simulated westbound drive.

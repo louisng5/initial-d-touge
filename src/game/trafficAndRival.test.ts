@@ -173,7 +173,7 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     expect(player.driftScore).toBe(score0 + 1500);
   });
 
-  it('loads real 7.29 km HK Lung Cheung Road (OSM + SRTM) and spawns 38 HK Red Taxis, Minibuses & KMB Buses across 3 lanes', () => {
+  it('loads the eastbound HK Lung Cheung Road course and spawns 38 HK Red Taxis, Minibuses & KMB Buses across 3 lanes', () => {
     const hkPath = path.resolve(__dirname, '../../public/data/track_lungcheung.json');
     const raw = JSON.parse(fs.readFileSync(hkPath, 'utf-8')) as TrackData;
     const track = new TougeTrack(raw);
@@ -181,7 +181,7 @@ describe('Touge Game Modes — 1v1 Rival AI & Bidirectional NPC Traffic', () => 
     player.highwaySpec = true;
     const actors = new TougeActorsManager(track, 'lungcheung', 'highway-rush');
 
-    expect(raw.totalLength).toBeGreaterThan(7000);
+    expect(raw.finishS - raw.startS).toBeCloseTo(12686.9, 0);
     const ys = raw.points.map((p) => p.y);
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(100); // Real Beacon Hill 155m -> Choi Hung 5m elevation drop!
     expect(actors.npcs.length).toBe(38);

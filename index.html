@@ -2,10 +2,11 @@
 <html lang="zh-Hant">
   <head>
     <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/touge.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>頭文字D — Mt. Akina Downhill | Fast-Boat Drift Simulator</title>
   </head>
-  <body>
+  <body class="selecting">
     <div id="viewport"></div>
 
     <!-- Top Stage Bar -->
@@ -17,7 +18,9 @@
           <span class="sep">•</span>
           <span id="hud-progress">0%</span>
         </div>
-        <div class="map-switcher" id="hud-map-switcher"></div>
+        <details id="race-options">
+          <summary>賽道設定 · SETUP</summary>
+          <div class="map-switcher" id="hud-map-switcher"></div>
         <div class="mode-switcher" id="hud-mode-switcher"></div>
         <div class="npc-picker" id="hud-npc-picker">
           <span class="npc-lbl">NPC 車量</span>
@@ -32,6 +35,7 @@
           <button class="npc-chip step" id="btn-npc-plus" title="增加 5 架 NPC">+</button>
           <strong class="npc-live" id="hud-npc-count">0架</strong>
         </div>
+        </details>
       </div>
 
       <div class="timing-card">
@@ -58,7 +62,7 @@
         <button id="btn-engine" class="pill" title="Switch 4A-GE Engine">4A-GE 16V (7.8k)</button>
         <button id="btn-assist" class="pill active" title="Toggle Fast Boat (Balanced) vs Pro Boat (Deeper Slide)">FAST BOAT</button>
         <button id="btn-trans" class="pill" title="Toggle Auto / Manual Gearbox">AUTO</button>
-        <button id="btn-hairpins" class="pill accent" title="Jump straight to the 5 Hairpins">五連髮夾彎</button>
+        <button id="btn-hairpins" class="pill accent" title="跳至練習路段">五連髮夾彎</button>
         <button id="btn-tuning" class="pill" title="Open Live Physics Tuning Panel (P)">TUNING 調車 [P]</button>
         <button id="btn-eurobeat" class="pill" title="Toggle Eurobeat Synth Pulse">EUROBEAT OFF</button>
         <button id="btn-sound" class="pill active" title="Mute / Unmute Sound (M)">SFX ON</button>
@@ -185,41 +189,32 @@
     <!-- Start / Loading Overlay -->
     <div id="start-overlay">
       <div class="start-card">
-        <div class="jp-kicker">頭文字D • INITIAL D TOUGE DRIFT SIMULATOR</div>
-        <h1>MT. AKINA DOWNHILL</h1>
-        <p class="subtitle">
-          Blender 3D AE86 Panda Trueno & 7 條完整頭文字D多變難度山道（2.56–3.30 km，總長近 21 km）× 快艇慣性滑行甩尾物理引擎
-        </p>
-
-        <div class="physics-chips">
-          <span>快艇慣性滑行手感</span>
-          <span>真實過彎速度極限</span>
-          <span>放鍵即回正零甩尾震盪</span>
-          <span>真實 3D 水溝蓋抓地</span>
-          <span>紙杯水 G 力模擬</span>
-        </div>
-
-        <div class="start-tips">
-          <div><b>入彎起甩技巧：</b>重煞點頭（Trail Braking）+ 轉向，或輕點 <b>Space 手煞車</b> / <b>Shift 彈離合</b>，再以油門控制漂移角度。</div>
-          <div><b>水溝蓋跑法：</b>在五連髮夾彎將內側輪胎精準壓入凹陷排水溝，感受溝壁提供的真實向心支撐力！</div>
-        </div>
-
-        <div class="mode-select-grid" id="start-mode-grid"></div>
-        <div class="start-npc-bar" id="start-npc-bar">
-          <span>NPC 交通車數量：</span>
-          <button class="npc-chip active" data-npc="auto">模式預設</button>
-          <button class="npc-chip" data-npc="0">0 架</button>
-          <button class="npc-chip" data-npc="10">10 架</button>
-          <button class="npc-chip" data-npc="25">25 架</button>
-          <button class="npc-chip" data-npc="40">40 架</button>
-          <button class="npc-chip" data-npc="60">60 架</button>
-          <button class="npc-chip" data-npc="80">80 架</button>
-        </div>
+        <header class="event-brand"><i></i> 頭文字D <small>TOUGE DRIFT</small></header>
+        <h2>選擇賽道 <span>STAGE SELECT</span></h2>
         <div class="stage-select-grid" id="start-map-grid"></div>
-
+        <h2>遊戲模式 <span>RACE MODE</span></h2>
+        <div class="mode-select-grid" id="start-mode-grid"></div>
+        <p id="mode-hint"></p>
+        <div class="start-npc-bar" id="start-npc-bar">
+          <span>車流</span>
+          <button class="npc-chip active" data-npc="auto">預設</button>
+          <button class="npc-chip" data-npc="0">0</button>
+          <button class="npc-chip" data-npc="10">10</button>
+          <button class="npc-chip" data-npc="25">25</button>
+          <button class="npc-chip" data-npc="40">40</button>
+          <button class="npc-chip" data-npc="60">60</button>
+          <button class="npc-chip" data-npc="80">80</button>
+        </div>
         <button id="btn-start" class="start-btn" disabled>正在載入 Blender 3D 模型...</button>
       </div>
+      <div class="course-heading">
+        <div id="course-code"></div>
+        <h1></h1>
+        <div id="course-en"></div>
+      </div>
+      <div class="start-tips"><b>W / S</b> 油門、煞車　<b>A / D</b> 轉向　<b>SPACE</b> 手煞車　<b>C</b> 視角　<b>L</b> 日夜</div>
     </div>
+    <div id="load-status" role="status" hidden></div>
 
     <!-- Finish Overlay -->
     <div id="finish-modal" class="hidden">

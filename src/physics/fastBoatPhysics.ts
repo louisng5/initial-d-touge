@@ -135,6 +135,7 @@ export class FastBoatDriftCar {
 
   // Run timing & Drift scoring
   public lapTime = 0;
+  public practiceRun = false;
   public bestLapTime: number | null = null;
   public runStarted = false;
   public runFinished = false;
@@ -224,7 +225,13 @@ export class FastBoatDriftCar {
   }
 
   public resetToStart() {
-    this.resetAtS(this.track.data.startS);
+    this.startRun(this.track.data.startS);
+  }
+
+  /** Start a fresh run. Recovering with Backspace only resets the pose. */
+  public startRun(s: number) {
+    this.practiceRun = s > this.track.data.startS;
+    this.resetAtS(s);
     this.lapTime = 0;
     this.runStarted = false;
     this.runFinished = false;
@@ -798,7 +805,7 @@ export class FastBoatDriftCar {
       this.lapTime += dt;
       if (this.trackProj.s >= this.track.data.finishS) {
         this.runFinished = true;
-        if (this.bestLapTime === null || this.lapTime < this.bestLapTime) {
+        if (!this.practiceRun && (this.bestLapTime === null || this.lapTime < this.bestLapTime)) {
           this.bestLapTime = this.lapTime;
         }
         this.driftScore += Math.round(this.currentCombo * this.comboMultiplier);

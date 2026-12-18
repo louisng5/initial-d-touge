@@ -9,6 +9,7 @@ import { TougeActorsManager } from './game/trafficAndRival';
 import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
 import { getMapConfig, TOUGE_MAPS, TougeMapId } from './physics/maps';
+import { courseConfig, practiceStarts, WestboundRoute7 } from './physics/route7';
 import { TougeTrack } from './physics/track';
 import { loadSavedTuning, PhysicsTuningParams } from './physics/tuningParams';
 import { AssistMode, EngineSpecId, TrackData, TransmissionMode } from './physics/types';
@@ -40,12 +41,45 @@ async function bootstrap() {
   const startModeGrid = document.getElementById('start-mode-grid')!;
   const startMapGrid = document.getElementById('start-map-grid')!;
 
-  // Render all 4 Game Modes dynamically from GAME_MODES
+  const loadStatus = document.getElementById('load-status')!;
+  const setup = document.getElementById('race-options') as HTMLDetailsElement;
+  const previewPanel = startOverlay.querySelector<HTMLElement>('.start-card')!;
+  const params = new URLSearchParams(location.search);
+  const requestedMap = params.get('map');
+  let westbound = params.get('direction') !== 'east';
+  const routeControls = [startMapGrid, hudMapSwitcher].map(grid => {
+    const row = document.createElement('div');
+    row.className = 'route-controls';
+    row.hidden = true;
+    const direction = document.createElement('select');
+    direction.setAttribute('aria-label', '龍翔道行車方向');
+    direction.add(new Option('西行 · 往葵涌', 'west'));
+    direction.add(new Option('東行 · 往觀塘', 'east'));
+    const start = document.createElement('select');
+    start.setAttribute('aria-label', '西行起點');
+    start.add(new Option('全程 · 九龍灣起步', ''));
+    for (const stop of practiceStarts) start.add(new Option('練習 · ' + stop.label, stop.id));
+    row.append(direction, start);
+    grid.after(row);
+    direction.onchange = () => {
+      direction.blur();
+      void selectMap('lungcheung', currentModeId, direction.value === 'west');
+    };
+    start.onchange = () => {
+      start.blur();
+      chooseSection(start.value);
+    };
+    return { row, direction, start };
+  });
+  let currentMapId: TougeMapId = TOUGE_MAPS.find(m => m.id === requestedMap)?.id ?? 'akina';
+  let currentModeId: GameModeId = 'duel-1v1';
+
+  // Build both sets of controls from the same catalogue.
   const hudModeButtons: HTMLButtonElement[] = [];
   const startModeButtons: HTMLButtonElement[] = [];
   for (const gm of GAME_MODES) {
     const mChip = document.createElement('button');
-    mChip.className = 'mode-chip' + (gm.id === 'duel-1v1' ? ' active' : '');
+    mChip.className = 'mode-chip' + (gm.id === currentModeId ? ' active' : '');
     mChip.dataset.mode = gm.id;
     mChip.textContent = gm.shortLabel;
     mChip.title = `${gm.nameZh} — ${gm.description}`;
@@ -53,23 +87,20 @@ async function bootstrap() {
     hudModeButtons.push(mChip);
 
     const mCard = document.createElement('button');
-    mCard.className = 'mode-option' + (gm.id === 'duel-1v1' ? ' active' : '');
+    mCard.className = 'mode-option' + (gm.id === currentModeId ? ' active' : '');
     mCard.dataset.mode = gm.id;
-    mCard.innerHTML = `
-      <strong>${gm.nameZh}</strong>
-      <span>${gm.description}</span>
-    `;
+    mCard.textContent = gm.shortLabel;
+    mCard.title = gm.description;
     startModeGrid.appendChild(mCard);
     startModeButtons.push(mCard);
   }
 
-  // Render all 7 Touge stages dynamically from TOUGE_MAPS (single source of truth!)
   const hudMapButtons: HTMLButtonElement[] = [];
   const startMapButtons: HTMLButtonElement[] = [];
   for (const m of TOUGE_MAPS) {
     const rival = MAP_RIVALS[m.id];
     const chip = document.createElement('button');
-    chip.className = 'map-chip' + (m.id === 'akina' ? ' active' : '');
+    chip.className = 'map-chip' + (m.id === currentMapId ? ' active' : '');
     chip.dataset.map = m.id;
     chip.textContent = m.shortLabel;
     chip.title = `${m.nameZh} (${m.lengthLabel}) • VS ${rival.driverZh} ${rival.carName}`;
@@ -77,14 +108,12 @@ async function bootstrap() {
     hudMapButtons.push(chip);
 
     const card = document.createElement('button');
-    card.className = 'stage-option' + (m.id === 'akina' ? ' active' : '');
+    card.className = 'stage-option' + (m.id === currentMapId ? ' active' : '');
     card.dataset.map = m.id;
+    card.title = m.summary;
     card.innerHTML = `
-      <div class="stage-option-head">
-        <strong>${m.nameZh}</strong>
-        <span class="stage-len">${m.lengthLabel}</span>
-      </div>
-      <span>${m.badge} • VS ${rival.driverZh} (${rival.carName})</span>
+      <strong>${m.shortLabel}</strong>
+      <span class="stage-len">${m.lengthLabel}</span>
     `;
     startMapGrid.appendChild(card);
     startMapButtons.push(card);
@@ -102,17 +131,21 @@ async function bootstrap() {
     return data;
   }
 
-  let currentMapId: TougeMapId = 'akina';
-  let currentModeId: GameModeId = 'duel-1v1';
+  async function loadCourse(id: TougeMapId, west: boolean) {
+    const base = new TougeTrack(await loadTrackData(id));
+    return id === 'lungcheung' && west ? new WestboundRoute7(base) : base;
+  }
+
   let currentEngine: EngineSpecId = 'stock-4age';
   let currentAssist: AssistMode = 'sat-assist';
   let currentTrans: TransmissionMode = 'auto';
   let switchingMap = false;
 
-  // 1. Load initial Mt. Akina physics JSON
-  const initialCfg = getMapConfig(currentMapId);
-  let trackData = await loadTrackData(currentMapId);
-  let track = new TougeTrack(trackData);
+  // A shared stage URL loads only that course.
+  const initialCfg = courseConfig(currentMapId, westbound);
+  setSelectorsDisabled(true);
+  let track = await loadCourse(currentMapId, westbound);
+  let trackData = track.data;
 
   // 2. Initialize Fast-Boat Momentum Drift Physics Engine, 1v1 Rival & NPC Traffic, Three.js Scene, VFX, Audio & HUD
   let activeTuning: PhysicsTuningParams = loadSavedTuning();
@@ -130,8 +163,8 @@ async function bootstrap() {
     car.tuning = { ...activeTuning };
   });
 
-  // Load Blender .glb models (AE86 Panda Trueno + Mt. Akina Downhill Course)
-  await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
+  applyHighwaySpec();
+  await sceneMgr.loadBlenderAssets(track, initialCfg);
   actorsRenderer.syncConfiguration(actors);
   actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
   actorsRenderer.update(actors, car.x, car.z, 0);
@@ -140,28 +173,63 @@ async function bootstrap() {
   sceneMgr.snapCamera(car);
 
   let started = false;
+  let previewDirty = true;
+  window.addEventListener('resize', () => { previewDirty = true; });
+
+  function beginDriving() {
+    started = true;
+    sceneMgr.setPreviewInset(0);
+    document.body.classList.remove('selecting');
+    startOverlay.classList.add('hidden');
+    sound.unlock();
+  }
+
+  function setSelectorsDisabled(disabled: boolean) {
+    for (const btn of [...hudMapButtons, ...startMapButtons, ...hudModeButtons, ...startModeButtons,
+      ...npcPresetButtons, ...routeControls.flatMap(c => [c.direction, c.start]), btnStart, btnHairpins, btnNpcMinus, btnNpcPlus]) {
+      if (btn) btn.disabled = disabled;
+    }
+  }
+
+  let statusTimer = 0;
+  function showStatus(message: string, timeout = 0) {
+    window.clearTimeout(statusTimer);
+    loadStatus.hidden = !message;
+    loadStatus.textContent = message;
+    if (timeout) statusTimer = window.setTimeout(() => { loadStatus.hidden = true; }, timeout);
+  }
 
   const input = new InputManager(() => {
     sound.unlock();
   });
 
   function syncMapSelectorUI(mapId: TougeMapId) {
-    for (const b of hudMapButtons) {
-      b.classList.toggle('active', b.dataset.map === mapId);
+    for (const b of [...hudMapButtons, ...startMapButtons, ...hudModeButtons, ...startModeButtons]) {
+      const selected = b.dataset.map === mapId || b.dataset.mode === currentModeId;
+      b.classList.toggle('active', selected);
+      b.setAttribute('aria-pressed', String(selected));
     }
-    for (const b of startMapButtons) {
-      b.classList.toggle('active', b.dataset.map === mapId);
+    previewDirty = true;
+    const cfg = courseConfig(mapId, westbound);
+    for (const { row, direction, start } of routeControls) {
+      row.hidden = mapId !== 'lungcheung';
+      direction.value = westbound ? 'west' : 'east';
+      start.hidden = !westbound;
     }
-    for (const b of hudModeButtons) {
-      b.classList.toggle('active', b.dataset.mode === currentModeId);
-    }
-    for (const b of startModeButtons) {
-      b.classList.toggle('active', b.dataset.mode === currentModeId);
-    }
-    const cfg = getMapConfig(mapId);
+    const route = courseConfig('lungcheung', westbound);
+    startMapGrid.querySelector('[data-map="lungcheung"] .stage-len')!.textContent = route.lengthLabel;
+    hudMapSwitcher.querySelector<HTMLElement>('[data-map="lungcheung"]')!.title =
+      route.nameZh + ' (' + route.lengthLabel + ') • VS ' + MAP_RIVALS.lungcheung.driverZh;
     const modeCfg = getModeConfig(currentModeId);
     btnHairpins.textContent = cfg.jumpLabel;
-    btnStart.textContent = `START ${cfg.shortLabel} • ${modeCfg.nameZh}`;
+    btnStart.textContent = '開始駕駛　START　❯';
+    const stageNo = String(TOUGE_MAPS.findIndex(m => m.id === mapId) + 1).padStart(2, '0');
+    document.getElementById('course-code')!.textContent = `STAGE  ${stageNo}    /    ${cfg.lengthLabel}`;
+    document.getElementById('course-en')!.textContent = cfg.nameEn;
+    const rival = MAP_RIVALS[mapId];
+    document.getElementById('mode-hint')!.textContent = modeCfg.hasRival
+      ? `VS  ${rival.driverZh}　${rival.carName}`
+      : modeCfg.description;
     const startH1 = startOverlay.querySelector('h1');
     if (startH1) startH1.textContent = cfg.nameZh;
     document.title = `頭文字D — ${cfg.nameZh} | Fast-Boat Drift Simulator`;
@@ -177,6 +245,7 @@ async function bootstrap() {
   }
 
   function applyNpcCountChoice(count: number | null) {
+    previewDirty = true;
     actors.setCustomNpcCount(count, car.trackProj.s);
     actorsRenderer.syncConfiguration(actors);
     actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
@@ -209,7 +278,7 @@ async function bootstrap() {
   }
 
   async function selectMode(modeId: GameModeId, restartRun: boolean) {
-    currentModeId = modeId;
+    if (switchingMap) return;
     const modeCfg = getModeConfig(modeId);
     // When picking Highway Rush while on a touge map, jump straight to a multi-lane highway (keep HK maps if already on HK!)
     if (
@@ -218,12 +287,16 @@ async function bootstrap() {
       currentMapId !== 'lungcheung' &&
       currentMapId !== 'hkisland'
     ) {
-      await selectMap(modeCfg.preferredMap, restartRun);
+      await selectMap(modeCfg.preferredMap, modeId);
       return;
     }
+    currentModeId = modeId;
+    setup.open = false;
     applyHighwaySpec();
     if (restartRun) {
-      car.resetToStart();
+      const stop = practiceStarts.find(entry => entry.id === routeControls[0].start.value);
+      if (stop && track instanceof WestboundRoute7) car.startRun(track.atStation(stop.station));
+      else car.resetToStart();
       vfx.clearSkidMarks();
       sceneMgr.snapCamera(car);
       recorder.reset();
@@ -235,20 +308,21 @@ async function bootstrap() {
     syncMapSelectorUI(currentMapId);
   }
 
-  async function selectMap(mapId: TougeMapId, keepStarted: boolean) {
-    if (switchingMap || (mapId === currentMapId && keepStarted)) return;
+  async function selectMap(mapId: TougeMapId, mode = currentModeId, west = westbound) {
+    if (switchingMap || (mapId === currentMapId && west === westbound)) return;
     switchingMap = true;
-    const cfg = getMapConfig(mapId);
-    btnStart.disabled = true;
-    btnStart.textContent = `正在載入 ${cfg.nameZh}...`;
+    const cfg = courseConfig(mapId, west);
+    setSelectorsDisabled(true);
+    showStatus(`正在載入　${cfg.nameZh}…`);
 
     try {
-      const nextData = await loadTrackData(mapId);
-      const nextTrack = new TougeTrack(nextData);
-      await sceneMgr.switchTrackScene(cfg.modelUrl, nextData.lamps, cfg);
+      const nextTrack = await loadCourse(mapId, west);
+      await sceneMgr.switchTrackScene(nextTrack, cfg);
 
       currentMapId = mapId;
-      trackData = nextData;
+      currentModeId = mode;
+      westbound = west;
+      trackData = nextTrack.data;
       track = nextTrack;
 
       const nextCar = new FastBoatDriftCar(nextTrack);
@@ -256,10 +330,8 @@ async function bootstrap() {
       nextCar.assistMode = currentAssist;
       nextCar.setTransmissionMode(currentTrans);
       nextCar.tuning = { ...activeTuning };
-      nextCar.highwaySpec = Boolean(
-        getModeConfig(currentModeId).highwayBoost || mapId === 'wangan' || mapId === 'lungcheung'
-      );
       car = nextCar;
+      applyHighwaySpec();
 
       vfx.clearSkidMarks();
       actors.configure(nextTrack, mapId, currentModeId, nextTrack.data.startS);
@@ -269,28 +341,23 @@ async function bootstrap() {
       hud.setTrack(trackData, cfg);
       sceneMgr.snapCamera(car);
       recorder.reset();
-      syncMapSelectorUI(mapId);
-      if (keepStarted) {
-        started = true;
-        startOverlay.classList.add('hidden');
-      }
+      setup.open = false;
+      syncSection('');
+      showStatus('');
+    } catch (err) {
+      console.error('Could not load stage', cfg.id, err);
+      showStatus(`${cfg.nameZh} 載入失敗，請重新選擇賽道。`, 5000);
     } finally {
       switchingMap = false;
-      btnStart.disabled = false;
+      setSelectorsDisabled(false);
       syncMapSelectorUI(currentMapId);
     }
   }
 
-  for (const btn of hudMapButtons) {
+  for (const btn of [...hudMapButtons, ...startMapButtons]) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.map as TougeMapId;
-      if (id) void selectMap(id, true);
-    });
-  }
-  for (const btn of startMapButtons) {
-    btn.addEventListener('click', () => {
-      const id = btn.dataset.map as TougeMapId;
-      if (id) void selectMap(id, false);
+      if (id) void selectMap(id);
     });
   }
   for (const btn of hudModeButtons) {
@@ -306,18 +373,46 @@ async function bootstrap() {
     });
   }
 
+  function syncSection(id: string) {
+    for (const { start } of routeControls) start.value = id;
+    const url = new URL(location.href);
+    url.searchParams.set('map', currentMapId);
+    if (currentMapId === 'lungcheung') url.searchParams.set('direction', westbound ? 'west' : 'east');
+    else url.searchParams.delete('direction');
+    if (id) url.searchParams.set('section', id);
+    else url.searchParams.delete('section');
+    history.replaceState(null, '', url);
+  }
+
+  function chooseSection(id: string) {
+    if (!(track instanceof WestboundRoute7) || switchingMap) return;
+    const stop = practiceStarts.find(s => s.id === id);
+    const target = stop ? track.atStation(stop.station) : track.data.startS;
+    car.startRun(target);
+    // A section jump repositions the same cars and keeps the existing meshes.
+    actors.reset(target);
+    actorsRenderer.update(actors, car.x, car.z, 0);
+    vfx.clearSkidMarks();
+    sceneMgr.snapCamera(car);
+    if (started) recorder.reset();
+    previewDirty = true;
+    setup.open = false;
+    syncSection(stop?.id ?? '');
+  }
+
+  if (params.has('section')) chooseSection(params.get('section')!);
+
   // Enable Start button once Blender models are loaded!
-  btnStart.disabled = false;
+  setSelectorsDisabled(false);
   syncMapSelectorUI(currentMapId);
 
   btnStart.addEventListener('click', () => {
-    sound.unlock();
-    started = true;
+    beginDriving();
     recorder.reset();
-    startOverlay.classList.add('hidden');
   });
 
   btnRetry.addEventListener('click', () => {
+    if (track instanceof WestboundRoute7) syncSection('');
     car.resetToStart();
     actors.reset(trackData.startS);
     vfx.clearSkidMarks();
@@ -364,6 +459,10 @@ async function bootstrap() {
 
   // Jump straight to the stage's signature Hairpin / small-street zone!
   btnHairpins.addEventListener('click', () => {
+    if (track instanceof WestboundRoute7) {
+      chooseSection('wong-tai-sin');
+      return;
+    }
     const cfg = getMapConfig(currentMapId);
     const matchedSection = cfg.jumpSectionMatch
       ? trackData.points.find((p) => p.section.includes(cfg.jumpSectionMatch!))
@@ -372,14 +471,12 @@ async function bootstrap() {
     const targetS = firstHairpin
       ? Math.max(trackData.startS, matchedSection ? firstHairpin.s + 12 : firstHairpin.s - 65)
       : 360;
-    car.resetAtS(targetS);
+    car.startRun(targetS);
     actors.reset(targetS);
     vfx.clearSkidMarks();
     sceneMgr.snapCamera(car);
     recorder.reset();
-    started = true;
-    startOverlay.classList.add('hidden');
-    sound.unlock();
+    if (!started) beginDriving();
   });
 
   btnTuning.addEventListener('click', () => {
@@ -425,6 +522,8 @@ async function bootstrap() {
     }
 
     const actions = input.consumeActions();
+    if (switchingMap) return;
+    if (actions.toggleDayNight || actions.toggleHeadlights || actions.cycleCamera) previewDirty = true;
     if (actions.toggleHeadlights) sceneMgr.toggleHeadlights();
     if (actions.toggleDayNight) {
       const mode = sceneMgr.toggleTimeOfDay();
@@ -437,7 +536,8 @@ async function bootstrap() {
       tuningPanel.toggle();
       btnTuning.classList.toggle('active', tuningPanel.visible);
     }
-    if (actions.resetStart) {
+    if (actions.resetStart && started) {
+      if (track instanceof WestboundRoute7) syncSection('');
       car.resetToStart();
       actors.reset(trackData.startS);
       vfx.clearSkidMarks();
@@ -456,15 +556,21 @@ async function bootstrap() {
       btnSound.classList.toggle('active', sound.enabled);
     }
 
-    const controls = started
-      ? input.readControls()
-      : { throttle: 0, brake: 0, steer: 0, handbrake: 1, clutch: 1 };
-
-    if (started && !switchingMap) {
-      car.update(dt, controls);
-      actors.update(dt, car, true);
-      recorder.record(dt, controls, car);
+    // The selector is a still view. Avoid rendering a full race behind the menu.
+    if (!started) {
+      if (previewDirty) {
+        previewDirty = false;
+        const inset = window.matchMedia('(min-width: 900px)').matches ? previewPanel.offsetWidth : 0;
+        sceneMgr.setPreviewInset(inset);
+        sceneMgr.snapCamera(car);
+        sceneMgr.update(0.05, car, 0);
+      }
+      return;
     }
+    const controls = input.readControls();
+    car.update(dt, controls);
+    actors.update(dt, car, true);
+    recorder.record(dt, controls, car);
     const tel = car.getTelemetry();
     const actorsSnap = actors.getHudSnapshot(car);
 
@@ -486,9 +592,7 @@ async function bootstrap() {
       car.airHeight
     );
 
-    if (started && !switchingMap) {
-      sound.update(dt, tel, controls.throttle);
-    }
+    sound.update(dt, tel, controls.throttle);
 
     hud.update(
       tel,
@@ -499,7 +603,8 @@ async function bootstrap() {
       actorsSnap,
       currentFps,
       sceneMgr.timeOfDay === 'night',
-      car.isAirborne || car.crashSeverity > 0.35
+      car.isAirborne || car.crashSeverity > 0.35,
+      car.practiceRun
     );
     if (tuningPanel.visible) {
       tuningPanel.drawCurve(tel.speedKmh, tel.isDrifting);
@@ -512,5 +617,9 @@ async function bootstrap() {
 bootstrap().catch((err) => {
   console.error('Failed to start Initial D Touge Simulator:', err);
   const btn = document.getElementById('btn-start');
-  if (btn) btn.textContent = `載入失敗: ${err instanceof Error ? err.message : String(err)}`;
+  if (btn instanceof HTMLButtonElement) {
+    btn.textContent = '載入失敗 · 重新載入';
+    btn.disabled = false;
+    btn.onclick = () => location.reload();
+  }
 });

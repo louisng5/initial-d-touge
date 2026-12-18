@@ -207,10 +207,15 @@ export class TougeActorsManager {
     this.spawnTraffic(playerS);
   }
 
+  // The narrower Route 7 westbound carriageway still carries three lanes.
+  private get isHighway() {
+    return this.mapId === 'lungcheung' || this.mapId === 'wangan';
+  }
+
   public getDefaultNpcCount(): number {
     const mode = getModeConfig(this.modeId);
     if (!mode.hasTraffic) return 0;
-    const isMultiLaneHighway = this.track.data.roadHalfWidth >= 7.0;
+    const isMultiLaneHighway = this.isHighway;
     if (isMultiLaneHighway) {
       const isHk = this.mapId === 'lungcheung';
       return mode.denseTraffic ? (isHk ? 38 : 42) : (isHk ? 22 : 24);
@@ -246,7 +251,7 @@ export class TougeActorsManager {
         targetLat: rLat,
         speed: 0,
         x: p.centerX + p.rx * rLat,
-        y: p.elevationY,
+        y: p.elevationY - rLat * Math.sin(p.bank),
         z: p.centerZ + p.rz * rLat,
         yaw,
         pitch: Math.atan(p.grade),
@@ -277,7 +282,7 @@ export class TougeActorsManager {
 
     const finishS = this.track.data.finishS;
     const isHk = this.mapId === 'lungcheung' || this.mapId === 'hkisland';
-    const isMultiLaneHighway = rw >= 7.0;
+    const isMultiLaneHighway = this.isHighway;
 
     if (isMultiLaneHighway) {
       const isHk = this.mapId === 'lungcheung';
@@ -347,7 +352,7 @@ export class TougeActorsManager {
           halfWidth,
           halfLength,
           x: p.centerX + p.rx * laneLat,
-          y: p.elevationY,
+          y: p.elevationY - laneLat * Math.sin(p.bank),
           z: p.centerZ + p.rz * laneLat,
           yaw,
           pitch: Math.atan(p.grade),
@@ -416,7 +421,7 @@ export class TougeActorsManager {
           halfWidth,
           halfLength,
           x: p.centerX + p.rx * laneLat,
-          y: p.elevationY,
+          y: p.elevationY - laneLat * Math.sin(p.bank),
           z: p.centerZ + p.rz * laneLat,
           yaw,
           pitch: dir === 1 ? Math.atan(p.grade) : -Math.atan(p.grade),
@@ -562,7 +567,7 @@ export class TougeActorsManager {
     r.yaw = roadYaw - r.driftAngle;
     r.x = p.centerX + p.rx * r.lat;
     r.z = p.centerZ + p.rz * r.lat;
-    r.y = p.elevationY;
+    r.y = p.elevationY - r.lat * Math.sin(p.bank);
     r.pitch = Math.atan(p.grade) + (r.braking ? -0.025 : 0.012);
     // Outward centrifugal body roll (+Z roll leans roof LEFT when turning RIGHT!)
     const latG = clamp(latAccel / 9.81, -1.6, 1.6);
@@ -573,7 +578,7 @@ export class TougeActorsManager {
   private updateNpcs(dt: number, playerS: number) {
     const finishS = this.track.data.finishS;
     const startS = this.track.data.startS;
-    const isMultiLane = this.track.data.roadHalfWidth >= 7.0;
+    const isMultiLane = this.isHighway;
     const nLanes = this.mapId === 'lungcheung' ? 3 : 4;
 
     for (const npc of this.npcs) {
@@ -647,7 +652,7 @@ export class TougeActorsManager {
       npc.yaw = npc.direction === 1 ? baseYaw : baseYaw + Math.PI;
       npc.x = p.centerX + p.rx * npc.lat;
       npc.z = p.centerZ + p.rz * npc.lat;
-      npc.y = p.elevationY;
+      npc.y = p.elevationY - npc.lat * Math.sin(p.bank);
       npc.pitch = npc.direction === 1 ? Math.atan(p.grade) : -Math.atan(p.grade);
       npc.roll = npc.direction === 1 ? p.bank : -p.bank;
       npc.wheelSpin += (npc.speed / 0.28) * dt;
@@ -823,7 +828,7 @@ export class TougeActorsManager {
       npc.yaw = npc.direction === 1 ? baseYaw : baseYaw + Math.PI;
       npc.x = p.centerX + p.rx * npc.lat;
       npc.z = p.centerZ + p.rz * npc.lat;
-      npc.y = p.elevationY;
+      npc.y = p.elevationY - npc.lat * Math.sin(p.bank);
       npc.nearMissAwarded = false;
     }
   }
