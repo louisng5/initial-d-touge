@@ -808,9 +808,9 @@ export class TougeSceneManager {
       const lookZ = car.z + carFwdZ * 24;
       const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 0.25 + shakeX * 0.4,
+        car.x + carFwdX * 0.92 + shakeX * 0.4,
         car.y + 1.18 + shakeY * 0.4,
-        car.z + carFwdZ * 0.25
+        car.z + carFwdZ * 0.92
       );
       this.camera.lookAt(
         lookX,
@@ -822,9 +822,9 @@ export class TougeSceneManager {
       const lookZ = car.z + carFwdZ * 26;
       const lookGround = car.track.project(lookX, lookZ, car.trackProj.index);
       this.camera.position.set(
-        car.x + carFwdX * 1.95 + shakeX * 0.35,
+        car.x + carFwdX * 2.22 + shakeX * 0.35,
         car.y + 0.58 + shakeY * 0.35,
-        car.z + carFwdZ * 1.95
+        car.z + carFwdZ * 2.22
       );
       this.camera.lookAt(
         lookX,
