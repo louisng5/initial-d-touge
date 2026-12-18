@@ -581,6 +581,7 @@ export class TougeSceneManager {
     if (this.activeTrackGroup) this.scene.remove(this.activeTrackGroup);
     this.lampData = track.data.lamps;
     this.lampUpdateCounter = 7;
+    if (mapCfg?.id !== 'lungcheung') this.route7?.optics.release();
     this.activeMapCfg = mapCfg ?? null;
     this.scene.add(trackScene);
     this.activeTrackGroup = trackScene;
@@ -629,6 +630,10 @@ export class TougeSceneManager {
         };
       }
     });
+  }
+
+  public get trafficDetails() {
+    return this.activeMapCfg?.id === 'lungcheung' ? this.route7?.fleet : undefined;
   }
 
   public toggleHeadlights() {
@@ -704,7 +709,9 @@ export class TougeSceneManager {
       const beamStrength = this.headlightAnim > 0.35 ? 68 * this.headlightAnim : 0;
       this.spotL.intensity = beamStrength;
       this.spotR.intensity = beamStrength;
-      this.tailGlow.intensity = 3.2 + brakeInput * 8.0;
+      const urban = this.activeMapCfg?.id === 'lungcheung';
+      this.tailGlow.position.set(0,urban ? .44 : .72,urban ? 1.935 : 2.35);
+      this.tailGlow.intensity = urban ? 1.18 + brakeInput * 3.5 : 3.2 + brakeInput * 8.0;
     }
     for (const m of this.headlightLensMaterials) {
       m.emissiveIntensity = isNight ? 0.2 + this.headlightAnim * 4.5 : 0.1;
@@ -753,7 +760,9 @@ export class TougeSceneManager {
 
     if (this.sunLight.castShadow) this.route7!.followRoad(this.sunLight, road);
     this.updateCamera(dt, car);
-    this.renderer.render(this.scene, this.camera);
+    if (this.activeMapCfg?.id === 'lungcheung' && this.route7) {
+      this.route7.optics.render(this.renderer,this.scene,this.camera,!isNight);
+    } else this.renderer.render(this.scene,this.camera);
   }
 
   private updateCamera(dt: number, car: FastBoatDriftCar) {
@@ -777,10 +786,11 @@ export class TougeSceneManager {
     const carFwdX = -Math.sin(car.yaw);
     const carFwdZ = -Math.cos(car.yaw);
 
+    const inKowloon = this.activeMapCfg?.id === 'lungcheung';
     const targetFov =
       this.cameraMode === 'hood' || this.cameraMode === 'bumper'
         ? 68 + Math.min(14, speed * 0.32)
-        : 60 + Math.min(14, speed * 0.28);
+        : (inKowloon ? 51 : 60) + Math.min(14, speed * 0.28);
     const nextFov = this.camera.fov + (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.04) {
       this.camera.fov = nextFov;
@@ -795,8 +805,9 @@ export class TougeSceneManager {
     if (this.cameraMode === 'chase' || this.cameraMode === 'close') {
       // Pull back slightly when car launches airborne so you see the full flip & tumble cinematically!
       const airPull = Math.min(3.0, car.airHeight * 0.65);
-      const dist = (this.cameraMode === 'chase' ? 6.1 : 4.4) + airPull;
-      const height = (this.cameraMode === 'chase' ? 2.55 : 1.98) + car.airHeight * 0.25;
+      const chase = this.cameraMode === 'chase';
+      const dist = (inKowloon ? (chase ? 6.95 : 5.74) : (chase ? 6.1 : 4.4)) + airPull;
+      const height = (inKowloon ? (chase ? 2.23 : 1.87) : (chase ? 2.55 : 1.98)) + car.airHeight * 0.25;
 
       const desiredCamX = car.x - cFwdX * dist;
       const desiredCamZ = car.z - cFwdZ * dist;

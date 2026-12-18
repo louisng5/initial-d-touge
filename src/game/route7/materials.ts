@@ -101,3 +101,20 @@ export function structureMaterial(mat: THREE.MeshLambertMaterial, concrete: THRE
       `);
   };
 }
+
+// Break up the long, untextured median top without additional draw calls.
+export function plantedMedian(mat: THREE.MeshLambertMaterial, maps: Detail) {
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.leaves = {value:maps.repairs};
+    shader.vertexShader = 'varying vec3 hedgePos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n hedgePos=position;');
+    shader.fragmentShader = 'uniform sampler2D leaves; varying vec3 hedgePos;\n'+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        vec2 ground=hedgePos.xz+hedgePos.y*.36;
+        float clusterShade=texture2D(leaves,ground/6.).g;
+        float stem=texture2D(leaves,ground/1.2).r;
+        diffuseColor.rgb *= vec3(1.,.94,.83)*clamp(.52+1.9*(clusterShade-.26)+2.3*(stem-.35),.14,1.17);
+      `);
+  };
+}

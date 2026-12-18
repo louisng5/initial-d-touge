@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Fleet } from './route7/traffic';
 import { contactShadow } from './contactShadow';
 import { RivalProfile } from './modes';
 import { TimeOfDay } from './sceneManager';
@@ -478,16 +479,16 @@ export class TougeActorsRenderer {
     }
   }
 
-  public syncConfiguration(actors: TougeActorsManager) {
+  public syncConfiguration(actors: TougeActorsManager, fleet?: Fleet) {
     this.clearMeshes();
 
     if (actors.rival) {
-      this.rivalRig = this.buildRivalMesh(actors.rival.profile);
+      this.rivalRig = this.buildRivalMesh(actors.rival.profile, fleet);
       this.group.add(this.rivalRig.root);
     }
 
     for (const npc of actors.npcs) {
-      const rig = this.buildNpcMesh(npc);
+      const rig = this.buildNpcMesh(npc, fleet);
       this.npcRigs.set(npc.id, rig);
       this.group.add(rig.root);
     }
@@ -535,7 +536,8 @@ export class TougeActorsRenderer {
     rearZ: number,
     lightY: number,
     isHkPlate: boolean,
-    brakeMat?: THREE.Material
+    brakeMat?: THREE.Material,
+    detailedRear = false
   ) {
     // Front Radiator Grille + Split Left/Right Xenon Headlights + Amber Corner Indicators
     const grille = new THREE.Mesh(new THREE.BoxGeometry(halfW * 0.92, 0.16, 0.06), this.trimDarkMat);
@@ -547,6 +549,7 @@ export class TougeActorsRenderer {
       hl.position.set(sx * (halfW - 0.24), lightY, frontZ - 0.02);
       root.add(hl);
 
+      if (detailedRear) continue;
       const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.15, 0.06), brakeMat ?? this.tailMat);
       tl.position.set(sx * (halfW - 0.26), lightY + 0.06, rearZ + 0.02);
       root.add(tl);
@@ -561,6 +564,7 @@ export class TougeActorsRenderer {
     fPlate.position.set(0, lightY - 0.22, frontZ - 0.03);
     root.add(fPlate);
 
+    if (detailedRear) return;
     const rPlate = new THREE.Mesh(
       new THREE.BoxGeometry(0.46, 0.12, 0.04),
       isHkPlate ? this.plateYellowMat : this.plateWhiteMat
@@ -577,11 +581,12 @@ export class TougeActorsRenderer {
     }
   }
 
-  private buildRivalMesh(profile: RivalProfile): RivalRig {
+  private buildRivalMesh(profile: RivalProfile, fleet?: Fleet): RivalRig {
     const root = new THREE.Group();
     const bodyMat = this.getBodyMat(profile.bodyColor);
     const trimMat = this.getBodyMat(profile.accentColor);
-    const brakeMat = new THREE.MeshLambertMaterial({
+    const tail = fleet?.rival;
+    const brakeMat = tail?.material ?? new THREE.MeshLambertMaterial({
       color: 0xff2626,
       emissive: 0xff1616,
       emissiveIntensity: 1.5,
@@ -592,36 +597,43 @@ export class TougeActorsRenderer {
     const bodyGeo = isHatch ? this.hatchBodyGeo : isSedan ? this.sedanBodyGeo : this.coupeBodyGeo;
     const glassGeo = isHatch ? this.hatchGlassGeo : isSedan ? this.sedanGlassGeo : this.coupeGlassGeo;
 
-    root.add(new THREE.Mesh(bodyGeo, bodyMat));
+    root.add(new THREE.Mesh(fleet?.shell(bodyGeo,1.91) ?? bodyGeo, bodyMat));
+    if (tail) root.add(new THREE.Mesh(tail.geometry,tail.material));
     root.add(new THREE.Mesh(glassGeo, this.glassMat));
 
     // Carbon/Trim Front Splitter, Side Skirts & Rear Diffuser
-    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.10, 4.30), trimMat);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(1.82, tail ? .062 : .10, tail ? 3.88 : 4.30), trimMat);
     skirt.position.set(0, 0.24, 0);
     root.add(skirt);
 
     // GT Wing with twin uprights!
-    const wingY = isHatch ? 1.44 : 1.04;
-    const wingZ = isHatch ? 1.66 : 1.94;
-    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.05, 0.28), trimMat);
+    const wingY = tail ? 1.40 : isHatch ? 1.44 : 1.04;
+    const wingZ = tail ? 1.87 : isHatch ? 1.66 : 1.94;
+    const wingBlade = new THREE.Mesh(new THREE.BoxGeometry(1.74, tail ? .035 : .05, .28), tail ? this.trimDarkMat : trimMat);
     wingBlade.position.set(0, wingY, wingZ);
     root.add(wingBlade);
-    for (const sx of [-0.52, 0.52]) {
-      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.22, 0.18), this.trimDarkMat);
-      strut.position.set(sx, wingY - 0.12, wingZ);
+    for (const sx of tail ? [-.695,.695] : [-.52,.52]) {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(.05, tail ? .41 : .22, tail ? .23 : .18), tail ? bodyMat : this.trimDarkMat);
+      strut.position.set(sx, wingY - (tail ? .21 : .12), wingZ);
+      if (tail) strut.rotation.x=.36;
       root.add(strut);
     }
 
     // Twin chrome exhaust tips
-    for (const sx of [-0.46, 0.46]) {
+    for (const sx of tail ? [-.124,0,.124] : [-.46,.46]) {
       const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.18, 8), this.chromeMat);
       tip.rotation.x = Math.PI / 2;
-      tip.position.set(sx, 0.28, 2.16);
+      tip.position.set(sx, tail ? .26 : .28, tail ? 2.084 : 2.16);
+      if (tail) {
+        const bore = new THREE.Mesh(new THREE.CircleGeometry(.046,16),this.trimDarkMat);
+        bore.position.set(sx,.26,2.175);
+        root.add(bore);
+      }
       root.add(tip);
     }
 
     this.addSideMirrors(root, 0.94, 0.94, -0.58, bodyMat);
-    this.addSplitLightsAndPlates(root, 0.86, -2.14, 2.14, 0.58, false, brakeMat);
+    this.addSplitLightsAndPlates(root, .86, tail ? -2 : -2.14, 2.14, .58, false, brakeMat, !!tail);
 
     const beams: THREE.Object3D[] = [];
     for (const sx of [-0.58, 0.58]) {
@@ -645,7 +657,7 @@ export class TougeActorsRenderer {
     return { root, brakeMat, wheels, marker, beams };
   }
 
-  private buildNpcMesh(npc: NpcCarState): NpcRig {
+  private buildNpcMesh(npc: NpcCarState, fleet?: Fleet): NpcRig {
     const root = new THREE.Group();
     const bodyMat = this.getBodyMat(npc.color);
     const style: NpcCarStyle = npc.style;
@@ -685,16 +697,23 @@ export class TougeActorsRenderer {
       root.add(frontLed);
       const rearLed = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.26, 0.06), ledMat);
       rearLed.position.set(0, 3.55, l * 0.5 + 0.03);
-      root.add(rearLed);
+      if (!fleet) root.add(rearLed);
 
       // Rear Engine Cooling Grille + Bumper
       const rearVent = new THREE.Mesh(new THREE.BoxGeometry(w * 0.76, 0.72, 0.08), this.trimDarkMat);
       rearVent.position.set(0, 1.12, l * 0.5 + 0.02);
-      root.add(rearVent);
+      if (fleet) {
+        root.add(fleet.panel('hk-bus',!isRed));
+        const position = busBody.geometry.getAttribute('position');
+        for (let i=0; i<position.count; i++) {
+          if (position.getY(i)>0) position.setX(i,position.getX(i)*.93);
+        }
+        busBody.geometry.computeVertexNormals();
+      } else root.add(rearVent);
 
       // Extended KMB Coach Mirrors
       this.addSideMirrors(root, w * 0.5 + 0.16, 2.02, -l * 0.48, this.trimDarkMat);
-      this.addSplitLightsAndPlates(root, w * 0.48, -l * 0.5, l * 0.5, 0.80, true);
+      this.addSplitLightsAndPlates(root, w * 0.48, -l * 0.5, l * 0.5, 0.80, true, undefined, !!fleet);
       // Authentic HK 12m Tri-Axle 6-Wheel Layout!
       wheels = this.addWheels(root, w * 0.45, [-l * 0.34, l * 0.20, l * 0.35], 0.42, true);
     } else if (isHkMinibus) {
@@ -703,15 +722,16 @@ export class TougeActorsRenderer {
       const sideMat = isGreen ? this.minibusGreenSideMat : this.minibusRedSideMat;
       const roofMat = isGreen ? this.minibusGreenRoofMat : this.minibusRedRoofMat;
 
-      root.add(new THREE.Mesh(this.minibusBodyGeo, this.minibusCreamMat));
-      root.add(new THREE.Mesh(this.minibusRoofGeo, roofMat));
+      root.add(new THREE.Mesh(fleet?.shell(this.minibusBodyGeo,2.76) ?? this.minibusBodyGeo, this.minibusCreamMat));
+      root.add(new THREE.Mesh(fleet?.shell(this.minibusRoofGeo,2.70) ?? this.minibusRoofGeo, roofMat));
 
       // Crisp side window & stripe panels flush along both flanks
       const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(1.90, 1.46, 4.72), [
         sideMat, sideMat, this.minibusCreamMat, this.trimDarkMat, this.minibusCreamMat, this.minibusCreamMat,
       ]);
       sidePanel.position.set(0, 1.12, 0.12);
-      root.add(sidePanel);
+      if (fleet) fleet.sides(root,false,isGreen);
+      else root.add(sidePanel);
 
       // Raked Front Panoramic Windshield + Glowing Destination Plaque
       const fWin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.78, 0.10), this.glassMat);
@@ -725,15 +745,16 @@ export class TougeActorsRenderer {
       // Rear Window
       const rWin = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.68, 0.08), this.glassMat);
       rWin.position.set(0, 1.44, 2.77);
-      root.add(rWin);
+      if (fleet) root.add(fleet.panel('hk-minibus',isGreen));
+      else root.add(rWin);
 
       this.addSideMirrors(root, 1.06, 1.38, -2.44, this.trimDarkMat);
-      this.addSplitLightsAndPlates(root, 0.88, -2.75, 2.77, 0.68, true);
+      this.addSplitLightsAndPlates(root, 0.88, -2.75, 2.77, 0.68, true, undefined, !!fleet);
       wheels = this.addWheels(root, 0.84, [-1.52, 1.54], 0.31, false);
     } else if (isHkTaxi) {
       // Iconic Hong Kong Toyota Crown Comfort Red Urban Taxi (香港紅的士!)
-      root.add(new THREE.Mesh(this.taxiBodyGeo, bodyMat)); // Crimson red lower body
-      root.add(new THREE.Mesh(this.taxiUpperGeo, this.silverRoofMat)); // Classic silver roof & pillars!
+      root.add(new THREE.Mesh(fleet?.shell(this.taxiBodyGeo,2.22) ?? this.taxiBodyGeo, bodyMat)); // Crimson red lower body
+      root.add(new THREE.Mesh(fleet?.shell(this.taxiUpperGeo,1.38) ?? this.taxiUpperGeo, this.silverRoofMat)); // Classic silver roof & pillars!
       root.add(new THREE.Mesh(this.taxiGlassGeo, this.glassMat));
 
       // Classic Chrome Bumpers front & rear
@@ -742,7 +763,10 @@ export class TougeActorsRenderer {
       root.add(fBump);
       const rBump = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 0.16), this.chromeMat);
       rBump.position.set(0, 0.36, 2.20);
-      root.add(rBump);
+      if (fleet) {
+        fleet.sides(root,true);
+        root.add(fleet.panel('hk-taxi'));
+      } else root.add(rBump);
 
       // Glowing White & Red "TAXI 的士" Roof Light Box!
       const sign = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.19, 0.18), this.taxiSignMat);
@@ -751,7 +775,7 @@ export class TougeActorsRenderer {
 
       // Classic Crown Comfort Hood-Mounted Black Fender Mirrors!
       this.addSideMirrors(root, 0.84, 0.94, -1.48, this.trimDarkMat);
-      this.addSplitLightsAndPlates(root, 0.84, -2.23, 2.23, 0.64, true);
+      this.addSplitLightsAndPlates(root, 0.84, -2.23, 2.23, 0.64, true, undefined, !!fleet);
       wheels = this.addWheels(root, 0.78, [-1.32, 1.32], 0.31, false);
     } else if (isTruck) {
       // Sculpted Isuzu NPR 5.5-Ton Box Truck!

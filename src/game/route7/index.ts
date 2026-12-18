@@ -3,9 +3,12 @@ import { WestboundRoute7 } from '../../physics/route7';
 import { TougeTrack } from '../../physics/track';
 import { approachMarkings, castConcrete, surfaceLighting } from './surface';
 import { roadsideStructures, roadsideTrees } from './streetscape';
-import { surfaceDetail, barrierMaterial, roadMaterial, structureMaterial } from './materials';
+import { surfaceDetail, barrierMaterial, roadMaterial, structureMaterial, plantedMedian } from './materials';
+import { streetCamera } from './optics';
 import { lionRock } from './ridge';
-import { diamondHillDecks, districtBuildings } from './buildings';
+import { streetElevations } from './elevations';
+import { diamondHillDecks, districtBuildings, streetTextures } from './buildings';
+import { trafficFinish } from './traffic';
 import { vehicleFinish } from './finish';
 import { castShadows, daylight, configureSun, followRoad } from './sun';
 import { lampHalos } from './sky';
@@ -28,11 +31,16 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
         '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= 0.165;\n#endif');
     };
   }
+  // Flat floating caps from the low-detail export are superseded by the
+  // continuous parapets attached to the actual footprints.
+  for (const type of ['Maroon','Ochre']) mesh('HK_Buildings_Crown'+type).visible = false;
   const lightRoad = surfaceLighting(road, track);
-  const [{trees, setDay}, sunlight, detail, vehicle] = await Promise.all([
-    roadsideTrees(track), daylight(), surfaceDetail(), vehicleFinish(car),
+  const [{trees, setDay}, sunlight, detail, vehicle, textures] = await Promise.all([
+    roadsideTrees(track), daylight(), surfaceDetail(), vehicleFinish(car), streetTextures(),
   ]);
-  const lightBuildings = districtBuildings(scene, detail.concrete, vehicle.probe);
+  const fleet = await trafficFinish(vehicle.probe);
+  const lightBuildings = districtBuildings(scene, detail.concrete, vehicle.probe, textures.housing);
+  streetElevations(scene, track);
   roadMaterial(road.material, detail);
   barrierMaterial(mesh('Touge_Guardrails').material, detail);
   for (const name of ['HK_Flyovers_Concrete', 'HK_MTR_KwunTongViaduct', 'HK_Footbridges_Structure',
@@ -41,6 +49,7 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
   }
   // Sections with a low divider allow views across both carriageways.
   const hedge = mesh('HK_Median_Hedge');
+  plantedMedian(hedge.material,detail);
   const pos = hedge.geometry.getAttribute('position');
   let hint = -1;
   for (let i = 0; i < pos.count; i++) {
@@ -67,13 +76,14 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
     if (obj instanceof THREE.Mesh && obj.visible) indexCorridor(obj);
   });
   const halos = lampHalos(track);
-  scene.add(trees, roadsideStructures(track), approachMarkings(track), halos);
-  scene.add(roadsideSigns(west), westboundSigns(west), westboundMarkings(west), westboundLandmarks(west));
+  scene.add(trees, roadsideStructures(track, textures.retail, detail.concrete), approachMarkings(track), halos);
+  scene.add(roadsideSigns(west), westboundSigns(west), westboundMarkings(west), westboundLandmarks(west, textures.retail, detail.concrete));
   scene.add(diamondHillDecks(track,detail.concrete));
   castShadows(scene);
   const setLighting = (day: boolean) => {
     halos.visible = !day;
     lightRoad(day);
+    fleet.setDay(day);
     lightBuildings(day);
     setDay(day);
     hedge.material.color.setHex(day ? 0x416332 : 0x374831);
@@ -84,5 +94,5 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
     mesh('HK_Footbridges_Glass').material.opacity = 0.68;
     mesh('Touge_Guardrails').material.color.setHex(day ? 0xdedbd0 : 0xa8a6a0);
   };
-  return { setLighting, vehicle, configureSun, followRoad, ...sunlight };
+  return { optics:streetCamera(), setLighting, fleet, vehicle, configureSun, followRoad, ...sunlight };
 }

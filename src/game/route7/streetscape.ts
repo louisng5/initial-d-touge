@@ -53,6 +53,10 @@ export async function roadsideTrees(track: TougeTrack) {
         plant(s, 30 + rng() * 3, -3, 9 + rng() * 10);
       }
     }
+    for (let s=start; s<start+400; s+=6) {
+      if (s>7660 && s<7962) plant(s,27+rng()*6,-4,9+rng()*7);
+      if (s>9240 && s<9690) plant(s,42+rng()*8,-3,11+rng()*7);
+    }
     batches.forEach((matrices, type) => {
       if (!matrices.length) return;
       const stand = new THREE.InstancedMesh(geometry, materials[type], matrices.length);
@@ -94,7 +98,7 @@ function signTexture(en: string, zh: string) {
 }
 
 /** Covered footways, district signs and the street-level retail edge at Wong Tai Sin. */
-export function roadsideStructures(track: TougeTrack) {
+export function roadsideStructures(track: TougeTrack, retail: THREE.Texture, concrete: THREE.Texture) {
   const root = new THREE.Group();
   root.name = 'Route7_Frontages';
   const frames: THREE.Matrix4[] = [];
@@ -134,7 +138,36 @@ export function roadsideStructures(track: TougeTrack) {
   for (const side of [-1, 1]) {
     const map = mallFrontage(side > 0);
     const shop = new THREE.MeshLambertMaterial({map, emissive: 0xffcfab, emissiveMap: map, emissiveIntensity: 0.28});
-    const stone = new THREE.MeshLambertMaterial({color: 0xadaca2});
+    shop.onBeforeCompile = shader => {
+      shader.uniforms.storefront = { value: retail };
+      shader.uniforms.stone = { value: concrete };
+      shader.fragmentShader = 'uniform sampler2D storefront, stone;\n' + shader.fragmentShader
+        .replace('#include <map_fragment>', `
+          #include <map_fragment>
+          vec2 bay = vMapUv * vec2(20.,2.85) - vec2(0.,.454);
+          vec3 panes = texture2D(storefront,bay).rgb;
+          float lit = fract(sin(floor(bay.x)*23.657)*435.53);
+          float frame = smoothstep(.0,.055,abs(fract(bay.x+.5)-.5));
+          float grime = texture2D(stone,vMapUv*vec2(23.,2.)).g;
+          float shopfront = step(0.,bay.y)*step(bay.y,1.);
+          diffuseColor.rgb = mix(diffuseColor.rgb*(.54+grime),panes*(.31+.55*lit)*frame,shopfront);
+        `).replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance = mix(totalEmissiveRadiance,panes*(.075+.29*lit)*frame,shopfront);
+        `);
+    };
+    const stone = new THREE.MeshLambertMaterial({color: 0xb8ad98});
+    stone.onBeforeCompile = shader => {
+      shader.uniforms.pores = {value: concrete};
+      shader.vertexShader = 'varying vec3 post;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\n post = position;');
+      shader.fragmentShader = 'uniform sampler2D pores; varying vec3 post;\n'+shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float age = texture2D(pores,vec2(post.x+post.z,post.y)/2.95).g;
+          diffuseColor.rgb *= (.44+1.26*age) * (.48+.52*smoothstep(0.,1.7,3.5-abs(post.y)));
+        `);
+    };
     const block = new THREE.Mesh(new THREE.BoxGeometry(158, 14, 10), [stone, stone, stone, stone, shop, stone]);
     const p = track.sampleAtS(7115);
     const lat = side < 0 ? -16.6 : 29;
@@ -181,26 +214,6 @@ function mallFrontage(south: boolean) {
       ctx.fillRect(x + 2, 209, 43, 5);
       ctx.fillStyle = '#d5a76f44';
       ctx.fillRect(x + 2, 215, 43, 13 + 64 * rng());
-      // Ceiling strips and shelving behind the tinted street-level glass.
-      const warm = rng() > .44;
-      ctx.fillStyle = warm ? '#ceaf883b' : '#94b7da35';
-      ctx.fillRect(x+3,225,42,90);
-      for (let j=0; j<3; j++) {
-        const y=244+j*22;
-        ctx.fillStyle = '#0e1016';
-        ctx.fillRect(x+2,y,43,5);
-        for (let k=0;k<7;k++) {
-          ctx.fillStyle = rng()>.69 ? '#18191a' : warm ? '#b4835fa1' : '#66809790';
-          ctx.fillRect(x+3+6*k,y,5,-3-rng()*14);
-        }
-        ctx.fillStyle = warm ? '#ffe5acc2' : '#d6ebfc85';
-        ctx.fillRect(x+3,y-1,41,1.7);
-      }
-      ctx.fillStyle = '#9fbddb42';
-      ctx.fillRect(x+3,218,rng()*16,92);
-      ctx.fillStyle = '#1b2532';
-      ctx.fillRect(x+22,217,3,101);
-      ctx.fillRect(x,303,49,9);
       if (i % 4 === 0) {
         ctx.fillStyle = '#a59e90';
         ctx.fillRect(x, 177, 16, 207);

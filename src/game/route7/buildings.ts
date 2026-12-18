@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { TougeTrack } from '../../physics/track';
 import { paint, randomStream } from './surface';
 
-// One UV tile in the export spans 18 m and twelve storeys. Recesses,
-// condensers and window blinds are painted at that scale, not screen size.
-function facade(office: boolean) {
-  const rng = randomStream(office ? 281 : 707);
+// One UV tile in the export spans 18 m and twelve storeys. Recesses
+// and window blinds are painted at that scale, not screen size.
+function officeWall() {
+  const rng = randomStream(281);
   const tex = paint(1024, 1536, ctx => {
     function box(x:number, y:number, w:number, h:number, colour:string) {
       ctx.fillStyle = colour;
@@ -17,64 +17,25 @@ function facade(office: boolean) {
       result.addColorStop(1,dark);
       ctx.fillStyle = result;
     }
-    box(0,0,1024,1536,office ? '#647983' : '#c2baad');
+    box(0,0,1024,1536,'#647983');
     for (let row=0; row<12; row++) {
       for (let col=0; col<8; col++) {
         ctx.save();
         ctx.translate(col*128,row*128);
-        if (office) {
-          const windowColour = rng()>.32 ? '#334c60' : '#475c68';
-          box(1,1,126,126,'#203248');
-          for (const x of [4,66]) {
-            gradient(4,90,windowColour, rng()>.23 ? '#839ca6' : '#253443');
-            ctx.fillRect(x,4,58,90);
-            box(x,4,3,90,'#b0c2cc66');
-            if (rng()>.6) {
-              for(let k=4, n=10+rng()*74; k<n; k+=3) box(x,k,58,2,'#b9b5a958');
-            }
-            box(x,98,58,25,'#3f535e');
+        const windowColour = rng()>.32 ? '#334c60' : '#475c68';
+        box(1,1,126,126,'#203248');
+        for (const x of [4,66]) {
+          gradient(4,90,windowColour, rng()>.23 ? '#839ca6' : '#253443');
+          ctx.fillRect(x,4,58,90);
+          box(x,4,3,90,'#b0c2cc66');
+          if (rng()>.6) {
+            for(let k=4, n=10+rng()*74; k<n; k+=3) box(x,k,58,2,'#b9b5a958');
           }
-          box(0,122,128,4,'#8b9496');
-          box(0,126,128,2,'#202b33');
-          box(2,0,2,128,'#a9b3b6');
-        } else {
-          const recess = col===1 || col===5;
-          gradient(0,128,recess ? '#665f59' : '#968e80',recess ? '#9d9686' : '#c5bdab');
-          ctx.fillRect(0,0,128,128);
-          for(let k=0;k<26;k++) box(128*rng(),78,rng()*6,50*rng(),'#302e280b');
-          box(0,1,128,3,'#4e484250');
-          box(10,16,109,78,'#554f47');
-          box(13,19,105,73,'#9da1a0');
-          for (let pane=0;pane<3;pane++) {
-            const x=16+34*pane;
-            const open = rng()>.76;
-            gradient(23,64,open?'#0e191f':'#2a3846',open?'#262924':'#738388');
-            ctx.fillRect(x,22,31,67);
-            if (rng()>.44) {
-              box(x,24,30,16+rng()*49,rng()>.45?'#ddc69c84':'#d9d9ce64');
-            }
-            box(x,45,31,3,'#999b92');
-            box(x,48,31,1,'#0d1519');
-            box(x,22,31,7,'#0d121955');
-          }
-          box(7,92,114,5,'#d2cabb');
-          box(8,97,112,5,'#21170c40');
-          box(0,0,5,128,'#d1cbbc');
-          box(5,0,4,128,'#594f40a0');
-          if (rng()>.18) {
-            const x=rng()>.4?24:79;
-            box(x-2,81,40,37,'#24180d70');
-            box(x,80,37,29,rng()>.5?'#d5d3c4':'#aeaa9d');
-            box(x+2,82,25,24,'#4d514e');
-            for(let k=3;k<26;k+=3) box(x+2,80+k,25,1,'#c4c3b7');
-            box(x+31,82,4,3,'#6a8b94');
-          }
-          if (recess) {
-            box(121,0,5,128,'#737370');
-            box(122,0,2,128,'#ece3cc');
-            box(119,78,9,4,'#444442');
-          }
+          box(x,98,58,25,'#3f535e');
         }
+        box(0,122,128,4,'#8b9496');
+        box(0,126,128,2,'#202b33');
+        box(2,0,2,128,'#a9b3b6');
         ctx.restore();
       }
     }
@@ -84,8 +45,22 @@ function facade(office: boolean) {
   return tex;
 }
 
-export function districtBuildings(scene: THREE.Group, concrete: THREE.Texture, reflection: THREE.IUniform) {
-  const flats = facade(false), offices = facade(true);
+export async function streetTextures() {
+  const loader = new THREE.TextureLoader();
+  const [housing, retail] = await Promise.all(['estate','retail'].map(async id => {
+    const map = await loader.loadAsync('/route7/' + id + '.webp');
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    map.anisotropy = 8;
+    return map;
+  }));
+  housing.flipY = false;
+  housing.repeat.set(18/15.6, 2);
+  return {housing,retail};
+}
+
+export function districtBuildings(scene: THREE.Group, concrete: THREE.Texture, reflection: THREE.IUniform, housing: THREE.Texture) {
+  const offices = officeWall();
   const lit = { value: 1 };
   const names = ['HK_Buildings_HousingCream','HK_Buildings_HousingKhaki','HK_Buildings_Commercial',
     'HK_Kowloon_Vista_SeaCream','HK_Kowloon_Vista_SeaGlass','HK_Landmark_HeroSkyscrapers'];
@@ -93,7 +68,7 @@ export function districtBuildings(scene: THREE.Group, concrete: THREE.Texture, r
     const mesh = scene.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
     const mat = mesh.material;
     const glass = /Commercial|Glass|Hero/.test(name);
-    mat.map = glass ? offices : flats;
+    mat.map = glass ? offices : housing;
     mat.emissiveMap = mat.map;
     mat.customProgramCacheKey = () => glass ? 'r7-curtain-wall' : name;
     mat.onBeforeCompile = shader => {
@@ -104,23 +79,30 @@ export function districtBuildings(scene: THREE.Group, concrete: THREE.Texture, r
         '#include <begin_vertex>\n facadePos = position;');
       shader.fragmentShader = 'uniform sampler2D glazing, weather; uniform float sunUp; varying vec3 facadePos;\n' +
         shader.fragmentShader.replace('#include <map_fragment>', `
-          #include <map_fragment>
-          vec2 grid = vec2(8.,12.) * vMapUv;
+          vec2 grid = ${glass ? 'vec2(8.,12.)' : 'vec2(6.,6.)'} * vMapUv;
           vec2 pane = fract(grid);
           float unit = fract(sin(dot(floor(grid),vec2(51.52,32.55))) * 2917.7);
+          float rib = abs(fract(grid.x*.5)-.5);
+          float vignette = .72 + .28*smoothstep(.0,.13,rib);
+          // Sample pairs of flats together to keep the shared plumbing continuous.
+          // Use explicit gradients at the tile boundary to preserve anisotropy.
+          vec2 offset = vec2(floor(mod(floor(grid.y)*7.+floor(grid.x*.5),3.))/3.,0.);
+          vec2 coord = vMapUv ${glass ? '' : '+offset'};
+          vec3 raw = textureGrad(map,coord,dFdx(vMapUv),dFdy(vMapUv)).rgb;
           float rain = texture2D(weather,vMapUv*vec2(2.3,1.7)).g;
           float age = texture2D(weather, facadePos.xz * .0019 + facadePos.y*.0002).r;
-          diffuseColor.rgb *= clamp(.69 + .64*age + .75*(rain-.3) + unit*.15,.48,1.26);
-          diffuseColor.rgb *= .68 + .32*smoothstep(-7.,28.,facadePos.y-cameraPosition.y);
+          float windowMask = ${glass ? 'step(.05,pane.x)*step(pane.y,.74)' :
+            'step(.15,pane.x)*step(pane.x,.94)*step(.14,pane.y)*step(pane.y,.77)*(1.-smoothstep(.19,.44,raw.g))'};
+          diffuseColor.rgb *= raw * clamp(.62 + .73*age + .61*(rain-.3) + unit*.16,.5,1.25);
+          diffuseColor.rgb *= vignette * (.54 + .46*smoothstep(-12.,25.,facadePos.y-cameraPosition.y));
           ${name.includes('Khaki')?'diffuseColor.rgb *= vec3(.95,.87,.68);':''}
         `).replace('#include <opaque_fragment>', `
           vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
           vec2 uv = vec2(atan(ray.z,ray.x)*.159155+.5, asin(clamp(ray.y,-1.,1.))*.31831+.5);
           uv += (pane - .5) * (.003 + .006*unit);
-          float inWindow = ${glass ? 'step(.05,pane.x)*step(pane.y,.74)' : 'step(.14,pane.x)*step(pane.x,.89)*step(.19,pane.y)*step(pane.y,.67)'};
           vec3 reflection = texture2D(glazing,uv,1.).rgb;
-          outgoingLight += reflection * inWindow * (${glass ? '.33' : '.09'} + unit*.045) * mix(.3,1.,sunUp);
-          if (unit>.79) outgoingLight += vec3(.6,.39,.17)*inWindow*(1.-sunUp)*(unit-.79)*4.;
+          outgoingLight += reflection * windowMask * (${glass ? '.28' : '.072'} + unit*.045) * mix(.3,1.,sunUp);
+          if (unit>.72) outgoingLight += vec3(.74,.47,.24)*windowMask*(1.-sunUp)*(unit-.72)*2.9*(.4+raw.g*2.);
           #include <opaque_fragment>
         `);
     };
