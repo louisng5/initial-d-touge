@@ -339,7 +339,7 @@ export class TougeSceneManager {
     this.sunLight.target.updateMatrixWorld();
     if (this.skyDome) {
       this.skyDome.rotation.y = sunny ? this.route7!.skyYaw : 0;
-      (this.skyDome.material as THREE.MeshBasicMaterial).color.setScalar(sunny ? 1.05 : 1);
+      (this.skyDome.material as THREE.MeshBasicMaterial).color.setHex(sunny ? 0xb8daff : 0xffffff);
     }
     if (isDay) {
       // Crisp bright sunny sky tailored per region (HK Coastal Blue / Autumn Nikko / Alpine Touge!)
@@ -352,10 +352,10 @@ export class TougeSceneManager {
             : mapCfg?.id === 'wangan'
               ? 0x80c0f6
               : 0x7ab6ec;
-      const dayFog = sunny ? 0xb6c7dc : isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
+      const dayFog = sunny ? 0x9eb6cb : isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
-          ? 0.00295
+          ? 0.00104
           : mapCfg?.id === 'hkisland'
             ? 0.00032
             : mapCfg?.id === 'wangan'

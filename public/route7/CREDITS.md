@@ -17,9 +17,10 @@ The ridge, car park and street details are artistic approximations. No dashcam f
 
 ## Original texture artwork
 
-The five WebP maps below use AI-generated artwork made for this project. They are illustrative assets. They contain no pixels from the dashcam footage.
+The six WebP maps below use AI-generated artwork made for this project. They are illustrative assets. They contain no pixels from the dashcam footage.
 
 * `estate.webp` and `retail.webp` provide the window, shop and interior detail. The scene adds the slab edges, piers, mullions and service runs as geometry.
+* `districts.webp` contains four elevations for slab housing, glazed bays, recessed balconies and office window bands. Colours, roof structures and building assignments are artistic approximations informed by the supplied driving video. No Google Street View imagery is included.
 * `lenses.webp` provides the optical detail of the player's rear lamps. A separate shader mask responds to braking.
 * `hatch.webp` supplies the rear glass, lamps and paint on the rival hatchback. Its brake lights use a separate mask.
 * `traffic.webp` is a paint atlas for the modelled minibus, taxi and double-decker rear panels. The route number and plate markings are decorative, and repeat across the fleet.

@@ -200,7 +200,7 @@ export const TOUGE_MAPS: TougeMapConfig[] = [
     dataUrl: '/data/track_lungcheung.json',
     skyColor: 0x090b16,
     fogColor: 0x101322,
-    fogDensity: 0.0024,
+    fogDensity: 0.0015,
     lampColor: 0xffa73b,
     accentColor: '#ef4444',
   },

@@ -55,6 +55,12 @@ export async function roadsideTrees(track: TougeTrack) {
     }
     for (let s=start; s<start+400; s+=6) {
       if (s>7660 && s<7962) plant(s,27+rng()*6,-4,9+rng()*7);
+      // The setback at Choi Hung has a planted strip between the road
+      // and the lower floors, with gaps between the larger tree crowns.
+      if (s>8410 && s<9190) {
+        plant(s,25+rng()*2,-1,3+rng()*2.6);
+        plant(s,36+rng()*6,-2,8+rng()*6);
+      }
       if (s>9240 && s<9690) plant(s,42+rng()*8,-3,11+rng()*7);
     }
     batches.forEach((matrices, type) => {

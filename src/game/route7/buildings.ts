@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TougeTrack } from '../../physics/track';
+import { Facade, labelBuildings, rooftopDetails } from './blocks';
 import { paint, randomStream } from './surface';
 
 // One UV tile in the export spans 18 m and twelve storeys. Recesses
@@ -47,7 +48,7 @@ function officeWall() {
 
 export async function streetTextures() {
   const loader = new THREE.TextureLoader();
-  const [housing, retail] = await Promise.all(['estate','retail'].map(async id => {
+  const [housing, retail, districts] = await Promise.all(['estate','retail','districts'].map(async id => {
     const map = await loader.loadAsync('/route7/' + id + '.webp');
     map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -55,58 +56,126 @@ export async function streetTextures() {
     return map;
   }));
   housing.flipY = false;
-  housing.repeat.set(18/15.6, 2);
-  return {housing,retail};
+  districts.flipY = false;
+  return {housing,retail,districts};
 }
 
-export function districtBuildings(scene: THREE.Group, concrete: THREE.Texture, reflection: THREE.IUniform, housing: THREE.Texture) {
+export function districtBuildings(scene: THREE.Group, track:TougeTrack, concrete: THREE.Texture,
+  reflection: THREE.IUniform, textures: Awaited<ReturnType<typeof streetTextures>>) {
   const offices = officeWall();
   const lit = { value: 1 };
   const names = ['HK_Buildings_HousingCream','HK_Buildings_HousingKhaki','HK_Buildings_Commercial',
-    'HK_Kowloon_Vista_SeaCream','HK_Kowloon_Vista_SeaGlass','HK_Landmark_HeroSkyscrapers'];
-  for (const name of names) {
-    const mesh = scene.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>;
+    'HK_Buildings_ChoiHung','HK_Kowloon_Vista_SeaCream','HK_Kowloon_Vista_SeaGlass','HK_Landmark_HeroSkyscrapers'];
+  const meshes = names.map(name=>scene.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry,THREE.MeshLambertMaterial>);
+  for (const mesh of meshes) {
+    labelBuildings(mesh.geometry,mesh.name,track);
     const mat = mesh.material;
-    const glass = /Commercial|Glass|Hero/.test(name);
-    mat.map = glass ? offices : housing;
-    mat.emissiveMap = mat.map;
-    mat.customProgramCacheKey = () => glass ? 'r7-curtain-wall' : name;
+    mat.map = textures.districts;
+    mat.emissiveMap = null;
+    mat.customProgramCacheKey = () => 'r7-districts';
     mat.onBeforeCompile = shader => {
       shader.uniforms.glazing = reflection;
       shader.uniforms.weather = {value: concrete};
+      shader.uniforms.homes = {value: textures.housing};
+      shader.uniforms.offices = {value: offices};
       shader.uniforms.sunUp = lit;
-      shader.vertexShader = 'varying vec3 facadePos;\n' + shader.vertexShader.replace('#include <begin_vertex>',
-        '#include <begin_vertex>\n facadePos = position;');
-      shader.fragmentShader = 'uniform sampler2D glazing, weather; uniform float sunUp; varying vec3 facadePos;\n' +
-        shader.fragmentShader.replace('#include <map_fragment>', `
-          vec2 grid = ${glass ? 'vec2(8.,12.)' : 'vec2(6.,6.)'} * vMapUv;
-          vec2 pane = fract(grid);
-          float unit = fract(sin(dot(floor(grid),vec2(51.52,32.55))) * 2917.7);
-          float rib = abs(fract(grid.x*.5)-.5);
-          float vignette = .72 + .28*smoothstep(.0,.13,rib);
-          // Sample pairs of flats together to keep the shared plumbing continuous.
-          // Use explicit gradients at the tile boundary to preserve anisotropy.
-          vec2 offset = vec2(floor(mod(floor(grid.y)*7.+floor(grid.x*.5),3.))/3.,0.);
-          vec2 coord = vMapUv ${glass ? '' : '+offset'};
-          vec3 raw = textureGrad(map,coord,dFdx(vMapUv),dFdy(vMapUv)).rgb;
-          float rain = texture2D(weather,vMapUv*vec2(2.3,1.7)).g;
-          float age = texture2D(weather, facadePos.xz * .0019 + facadePos.y*.0002).r;
-          float windowMask = ${glass ? 'step(.05,pane.x)*step(pane.y,.74)' :
-            'step(.15,pane.x)*step(pane.x,.94)*step(.14,pane.y)*step(pane.y,.77)*(1.-smoothstep(.19,.44,raw.g))'};
-          diffuseColor.rgb *= raw * clamp(.62 + .73*age + .61*(rain-.3) + unit*.16,.5,1.25);
-          diffuseColor.rgb *= vignette * (.54 + .46*smoothstep(-12.,25.,facadePos.y-cameraPosition.y));
-          ${name.includes('Khaki')?'diffuseColor.rgb *= vec3(.95,.87,.68);':''}
+      shader.vertexShader = 'attribute vec4 building; varying vec4 block; varying vec3 facadePos;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\n block = building; facadePos = position;');
+      shader.fragmentShader = `
+        uniform sampler2D glazing, weather, homes, offices;
+        uniform float sunUp;
+        varying vec4 block;
+        varying vec3 facadePos;
+      ` + shader.fragmentShader.replace('#include <map_fragment>', `
+          int design = int(block.x+.5);
+          float seed=block.y;
+          bool office = design==${Facade.Curtain} || design==${Facade.Ribbon};
+          bool rainbow = design==${Facade.ChoiHung};
+          // Measure from the parapet, so the floor breaks line up around corners.
+          float storey = (block.z-facadePos.y) / (office ? 3.46 : 34./12.);
+          float across = 18.*vMapUv.x;
+          float col = across / (office ? 1.65 : 2.7);
+          vec2 flatId = floor(vec2(col,storey));
+          float unit = fract(sin(dot(flatId+seed*33.,vec2(51.52,32.55)))*2917.7);
+          float tier = fract(storey);
+          vec2 pane = vec2(fract(col),tier);
+          vec3 raw;
+          float windowMask;
+          float gloss;
+          if(design==${Facade.Estate} || design==${Facade.Curtain}) {
+            vec2 tile = vec2(across,storey)/(office ? vec2(18.,12.) : vec2(15.6,6.));
+            tile.x+=floor(seed*3.)/3.;
+            raw=office ? texture2D(offices,tile).rgb : texture2D(homes,tile).rgb;
+            windowMask=step(.13,tier)*step(tier,.76)*(1.-smoothstep(.16,.51,raw.g));
+            gloss=office ? .32 : .065;
+          } else {
+            // Inset each crop from the atlas seams. Supply continuous gradients
+            // at wraps and reflections so the mip level never jumps at a join.
+            vec2 tile, origin, span;
+            if(design==${Facade.Bay}) {
+              tile=vec2(across/10.8,storey/5.);
+              origin=vec2(631.,10.);
+              span=vec2(619.,594.);
+              windowMask=step(.253,fract(tile.x*3.))*step(fract(tile.x*3.),.90)*step(.08,tier);
+              gloss=.23;
+            } else if(design==${Facade.Balcony}) {
+              tile=vec2(across/13.8,storey/4.);
+              origin=vec2(3.,635.);
+              span=vec2(620.,529.);
+              windowMask=step(.15,tier)*step(tier,.82);
+              gloss=.061;
+            } else if(design==${Facade.Ribbon}) {
+              tile=vec2(across/17.,storey/4.);
+              origin=vec2(631.,639.);
+              span=vec2(618.,520.);
+              windowMask=step(.18,tier)*step(tier,.76);
+              gloss=.29;
+            } else {
+              tile=vec2(across/14.5,storey/5.);
+              origin=vec2(4.,8.);
+              span=vec2(619.,610.);
+              windowMask=step(.09,tier)*step(tier,.67);
+              gloss=.063;
+            }
+            vec2 local=fract(tile);
+            if(design!=${Facade.Bay} && design!=${Facade.Balcony}) {
+              // Alternate left and right on successive runs of apartments.
+              local.x=mix(local.x,1.-local.x,mod(floor(tile.x)+floor(tile.y)+floor(seed*4.),2.));
+            }
+            raw=textureGrad(map,(origin+span*local)/1254.,dFdx(tile)*span/1254.,dFdy(tile)*span/1254.).rgb;
+            windowMask *= 1.-smoothstep(.19,.48,raw.g);
+            if (rainbow) {
+              float stripe = floor(7.*clamp((block.z-facadePos.y)/max(1.,block.w-12.),0.,.99));
+              vec3 paint = .78+.31*cos(6.28318*(stripe/7.+vec3(.05,-.28,-.60)));
+              raw = mix(raw,vec3(dot(raw,vec3(.33,.5,.17)))*paint,1.-windowMask);
+            }
+          }
+          // Per-building tile colour and exposure, with weathering in world
+          // coordinates. Adjacent flats can have different curtains at night.
+          float tone=fract(seed*21.);
+          vec3 tint=mix(vec3(.78,.95,1.06),vec3(1.13,.88,.70),tone);
+          float age=texture2D(weather,facadePos.xz*.027 + vec2(.04,.088)*facadePos.y).g;
+          float shade = mix(.58,1.,smoothstep(-10.,23.,facadePos.y-cameraPosition.y));
+          raw*=mix(tint,vec3(1.),windowMask*.72)*(.74+seed*.42+.33*(age-.28));
+          raw*=1.+(unit-.5)*windowMask*.36;
+          bool roof = storey<.001;
+          if(roof) {raw=vec3(.32,.30,.27);windowMask=0.;}
+          diffuseColor.rgb *= raw*shade;
+        `).replace('#include <emissivemap_fragment>', `
+          totalEmissiveRadiance *= raw * .63;
         `).replace('#include <opaque_fragment>', `
           vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
           vec2 uv = vec2(atan(ray.z,ray.x)*.159155+.5, asin(clamp(ray.y,-1.,1.))*.31831+.5);
           uv += (pane - .5) * (.003 + .006*unit);
           vec3 reflection = texture2D(glazing,uv,1.).rgb;
-          outgoingLight += reflection * windowMask * (${glass ? '.28' : '.072'} + unit*.045) * mix(.3,1.,sunUp);
+          outgoingLight += reflection * windowMask * (gloss + unit*.045) * mix(.3,1.,sunUp);
           if (unit>.72) outgoingLight += vec3(.74,.47,.24)*windowMask*(1.-sunUp)*(unit-.72)*2.9*(.4+raw.g*2.);
           #include <opaque_fragment>
         `);
     };
   }
+  rooftopDetails(scene,meshes);
   return (day:boolean) => { lit.value = day ? 1 : 0; };
 }
 

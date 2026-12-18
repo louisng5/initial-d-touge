@@ -39,7 +39,7 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
     roadsideTrees(track), daylight(), surfaceDetail(), vehicleFinish(car), streetTextures(),
   ]);
   const fleet = await trafficFinish(vehicle.probe);
-  const lightBuildings = districtBuildings(scene, detail.concrete, vehicle.probe, textures.housing);
+  const lightBuildings = districtBuildings(scene, track, detail.concrete, vehicle.probe, textures);
   streetElevations(scene, track);
   roadMaterial(road.material, detail);
   barrierMaterial(mesh('Touge_Guardrails').material, detail);
@@ -73,7 +73,10 @@ export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: W
     sign.position.set(-1.85 * p.fx, 0.7, -1.85 * p.fz);
   }
   scene.traverse(obj => {
-    if (obj instanceof THREE.Mesh && obj.visible) indexCorridor(obj);
+    // Keep the skyline until its contrast has fallen below one percent.
+    if (obj instanceof THREE.Mesh && obj.visible) {
+      indexCorridor(obj, obj.geometry.hasAttribute('building') ? 2160 : 1650);
+    }
   });
   const halos = lampHalos(track);
   scene.add(trees, roadsideStructures(track, textures.retail, detail.concrete), approachMarkings(track), halos);

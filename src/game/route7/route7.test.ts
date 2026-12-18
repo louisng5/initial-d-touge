@@ -6,6 +6,8 @@ import { bridges, markingGeometry } from './surface';
 import { indexCorridor } from './visibility';
 import { configureSun, followRoad } from './sun';
 import { forEachWall } from './elevations';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Facade, designFor, labelBuildings, rooftopDetails } from './blocks';
 import { endPanel } from './traffic';
 
 const track = new TougeTrack(JSON.parse(readFileSync('public/data/track_lungcheung.json', 'utf8')));
@@ -120,6 +122,56 @@ describe('Street details', () => {
         expect(uv.getY(k)).toBeLessThan(1);
         expect(n.getZ(k)).toBeGreaterThan(0);
       }
+    }
+  });
+});
+
+describe('Route 7 skyline', () => {
+  it('keeps the coloured bands on large estate slabs and distinguishes towers from office podiums', () => {
+    const housing = 'HK_Buildings_ChoiHung';
+    const office = 'HK_Buildings_Commercial';
+    expect(designFor(housing,8640,78,100,.3)).toBe(Facade.ChoiHung);
+    expect(designFor(housing,8640,40,18,.3)).toBe(Facade.Slab);
+    expect(designFor(office,7915,122,31,.35)).toBe(Facade.Bay);
+    expect(designFor(office,7915,26,62,.35)).toBe(Facade.Ribbon);
+    expect(designFor(office,9620,122,31,.7)).toBe(Facade.Curtain);
+  });
+
+  it('labels complete footprints across UV seams, independent of triangle order', () => {
+    const a=new THREE.BoxGeometry(21,84,28).translate(-3760,50,-6400);
+    const b=new THREE.BoxGeometry(95,73,24).translate(-3760,53,-6490);
+    const batch=mergeGeometries([a,b]);
+    const label=()=>labelBuildings(batch,'HK_Buildings_ChoiHung',track);
+    expect(label()).toBe(2);
+    const ids=batch.getAttribute('building');
+    expect(ids.getY(0)).not.toBe(ids.getY(ids.count-1));
+    for(let i=0; i<ids.count; i++) {
+      const first=i<a.getAttribute('position').count;
+      expect(ids.getZ(i)).toBe(first ? 92 : 89.5);
+      expect(ids.getY(i)).toBe(ids.getY(first ? 0 : ids.count-1));
+      expect(ids.getX(i)===Facade.ChoiHung).toBe(!first);
+    }
+    batch.index!.array.reverse();
+    expect(label()).toBe(2);
+    expect(batch.getAttribute('building').array).toEqual(ids.array);
+  });
+
+  it('places lift houses on their roofs and skips low structures', () => {
+    const a=new THREE.BoxGeometry(22,60,22).translate(0,32,0);
+    const b=new THREE.BoxGeometry(22,15,22).translate(100,7.5,0);
+    const batch=mergeGeometries([a,b]);
+    labelBuildings(batch,'HK_Buildings_HousingKhaki',track);
+    const scene=new THREE.Group();
+    rooftopDetails(scene,[new THREE.Mesh(batch)]);
+    const mesh=scene.children[0] as THREE.InstancedMesh;
+    expect(mesh.count).toBeGreaterThanOrEqual(2);
+    const m=new THREE.Matrix4();
+    for(let i=0; i<mesh.count; i++){
+      mesh.getMatrixAt(i,m);
+      const pos=new THREE.Vector3().setFromMatrixPosition(m);
+      expect(Math.abs(pos.x)).toBeLessThan(11);
+      expect(Math.abs(pos.z)).toBeLessThan(11);
+      expect(pos.y).toBeGreaterThan(62);
     }
   });
 });

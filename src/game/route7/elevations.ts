@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { Facade } from './blocks';
 import type { TougeTrack } from '../../physics/track';
 
 // Each vertical wall in the GLB has two triangles. Read the lower UV edge
 // only once, in increasing U, regardless of the triangulator's winding.
-export function forEachWall(g: THREE.BufferGeometry, emit: (a: THREE.Vector3, b: THREE.Vector3, height: number) => void) {
+export function forEachWall(g: THREE.BufferGeometry, emit: (a: THREE.Vector3, b: THREE.Vector3, height: number, corner: number) => void) {
   const pos = g.getAttribute('position'), uv = g.getAttribute('uv'), idx = g.index;
   if (!idx || !uv) return;
   const a = new THREE.Vector3(), b = new THREE.Vector3();
@@ -19,7 +20,7 @@ export function forEachWall(g: THREE.BufferGeometry, emit: (a: THREE.Vector3, b:
     a.fromBufferAttribute(pos,left);
     b.fromBufferAttribute(pos,right);
     const h = pos.getY(high) - a.y;
-    if (h > 3 && a.distanceTo(b) >= 4.5) emit(a,b,h);
+    if (h > 3 && a.distanceTo(b) >= 4.5) emit(a,b,h,left);
   }
 }
 
@@ -30,9 +31,12 @@ export function streetElevations(scene: THREE.Group, track: TougeTrack) {
   const detail = new THREE.Object3D();
   for (const id of ['HousingCream','HousingKhaki','Commercial','ChoiHung']) {
     const wall = scene.getObjectByName('HK_Buildings_' + id) as THREE.Mesh;
-    const office = id === 'Commercial';
-    const finish = office ? 0x8f9ca0 : id === 'HousingKhaki' ? 0xb9a78e : 0xccc4b6;
-    forEachWall(wall.geometry,(a,b,height) => {
+    const labels = wall.geometry.getAttribute('building');
+    forEachWall(wall.geometry,(a,b,height,corner) => {
+      const kind:Facade = labels.getX(corner);
+      const seed = labels.getY(corner);
+      const office = kind === Facade.Curtain || kind === Facade.Ribbon;
+      const finish = office ? 0x8f9ca0 : kind===Facade.Balcony ? 0xb6c6bb : seed<.42 ? 0xc6b298 : 0xddd7c8;
       const w = a.distanceTo(b);
       const dx = (b.x-a.x)/w, dz = (b.z-a.z)/w;
       const mx = (a.x+b.x)/2, mz = (a.z+b.z)/2;
@@ -61,19 +65,47 @@ export function streetElevations(scene: THREE.Group, track: TougeTrack) {
       // The Temple Mall podium sits forward of the apartments above it.
       const start = Math.abs(p.s-7115)<122 ? Math.max(0,p.elevationY+13-a.y) : 0;
       if (start >= height) return;
-      const step = 34/12;
-      const band = id === 'ChoiHung' ? 4 : office ? 2 : 1;
-      for (let y=height; y>start; y-=band*step) {
-        const roof = y === height;
-        add(w/2,y,w+.035,roof ? .44 : .14,roof ? .56 : office ? .26 : .38,finish);
-      }
-      const bay = office ? 4.5 : 5.2;
-      for (let x=.18; x<w-.16; x+=bay) {
-        const spine = x<1 || Math.round(x/bay)%3 === 0;
-        add(x,(height+start)/2,spine ? .47 : .16,height-start,spine ? .69 : .27, finish);
-        if (spine && x+.45<w) {
-          add(x+.32,(height+start)/2,.12,height-start,.53,0x655e53);
-          add(x+.415,(height+start)/2,.069,height-start,.6,0xa89c85);
+      const step = office ? 3.46 : 34/12;
+      const centre = (height+start)/2;
+      const rise = height-start;
+      add(w/2,height,w+.035,.47,.61,finish);
+      const upright = (x:number,width:number,depth:number,c=finish) => {
+        if(x>=width/2 && x<w-width/2) add(x,centre,width,rise,depth,c);
+      };
+      if (kind===Facade.Bay) {
+        for (let x=.4; x<w; x+=3.6) {
+          upright(x,.76,.74);
+          upright(x+.405,.105,.81,seed<.5 ? 0x996044 : 0x77594a);
+        }
+        for (let y=height-4*step; y>start; y-=6*step) add(w/2,y,w,.21,.64,finish);
+      } else if (kind===Facade.Balcony) {
+        // Drain stack and balcony edge at the corresponding atlas positions.
+        for(let x=0; x<w; x+=13.8) {
+          upright(x+7.18,.68,.34,0x789584);
+          upright(x+7.62,.145,.51,0xded6bc);
+          upright(x+3.08,.21,.73);
+          if (x+6.12>w) continue;
+          for(let y=height-step; y>start; y-=step) {
+            add(x+4.61,y,3.04,.22,.89,finish);
+            add(x+4.61,y+.21,3.04,.19,.79,0x96b4a8);
+          }
+        }
+      } else if (kind===Facade.Slab || kind===Facade.ChoiHung) {
+        const pitch=kind===Facade.ChoiHung ? 14.5 : 7.25;
+        for(let x=.32; x<w; x+=pitch) {
+          upright(x,.54,.52);
+          upright(x+.35,.1,.58,0x887765);
+        }
+        for(let y=height-step; y>start; y-=step) add(w/2,y,w,.11,.28,finish);
+      } else {
+        const floors = kind===Facade.Curtain ? 3 : 1;
+        for(let y=height-floors*step; y>start; y-=floors*step) {
+          add(w/2,y,w,office ? .11:.14,office ? .22:.38,kind===Facade.Ribbon ? 0x95786c : finish);
+        }
+        const bay = kind===Facade.Ribbon ? 17 : office ? 4.5 : 5.2;
+        for(let x=.25; x<w; x+=bay) {
+          upright(x,office ? .18:.39,office ? .23:.52);
+          if(!office) upright(x+.28,.12,.57,0x7e7872);
         }
       }
     });
