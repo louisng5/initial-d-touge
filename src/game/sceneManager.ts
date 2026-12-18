@@ -33,7 +33,7 @@ export class TougeSceneManager {
   private shadow = contactShadow(1.72, 4.25);
   private carLoaded = false;
   private activeTrackGroup: THREE.Object3D | null = null;
-  private route7?: ReturnType<typeof import('./route7').dressRoute7>;
+  private route7?: Awaited<ReturnType<typeof import('./route7').dressRoute7>>;
   private activeMapCfg: TougeMapConfig | null = null;
   private trackCache = new Map<string, THREE.Object3D>();
   private trackMatCache = new Map<string, TrackDayNightEntry[]>();
@@ -92,6 +92,7 @@ export class TougeSceneManager {
     // Cap pixel ratio at 1.25 -> crisp anti-aliased visuals with 2.5x less Retina pixel fill overhead!
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
@@ -331,6 +332,15 @@ export class TougeSceneManager {
     const isDay = mode === 'day';
     const mapCfg = this.activeMapCfg;
 
+    const sunny = isDay && mapCfg?.id === 'lungcheung';
+    this.renderer.shadowMap.enabled = !!sunny;
+    this.sunLight.castShadow = !!sunny;
+    if (!sunny) this.sunLight.target.position.set(0, 0, 0);
+    this.sunLight.target.updateMatrixWorld();
+    if (this.skyDome) {
+      this.skyDome.rotation.y = sunny ? this.route7!.skyYaw : 0;
+      (this.skyDome.material as THREE.MeshBasicMaterial).color.setScalar(sunny ? 1.05 : 1);
+    }
     if (isDay) {
       // Crisp bright sunny sky tailored per region (HK Coastal Blue / Autumn Nikko / Alpine Touge!)
       const isHkMap = mapCfg?.id === 'lungcheung' || mapCfg?.id === 'hkisland';
@@ -342,10 +352,10 @@ export class TougeSceneManager {
             : mapCfg?.id === 'wangan'
               ? 0x80c0f6
               : 0x7ab6ec;
-      const dayFog = isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
+      const dayFog = sunny ? 0xb6c7dc : isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
-          ? 0.00135
+          ? 0.00295
           : mapCfg?.id === 'hkisland'
             ? 0.00032
             : mapCfg?.id === 'wangan'
@@ -357,7 +367,7 @@ export class TougeSceneManager {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
         const coastal = mapCfg?.id === 'lungcheung';
         sm.map = coastal && this.route7 ? this.route7.sky : this.skyDayTex;
-        sm.toneMapped = !coastal;
+        sm.toneMapped = true;
         sm.needsUpdate = true;
         this.skyDome.visible = true;
       }
@@ -368,6 +378,13 @@ export class TougeSceneManager {
       this.sunLight.intensity = 2.40;
       this.sunLight.position.set(140, 240, 100);
       this.renderer.toneMappingExposure = 1.12;
+      if (sunny) {
+        this.hemiLight.color.setHex(0xcfdeff);
+        this.hemiLight.groundColor.setHex(0xb7a998);
+        this.hemiLight.intensity = 1.53;
+        this.sunLight.color.setHex(0xffe3ba);
+        this.sunLight.intensity = 4.75;
+      }
       if (this.starDome) this.starDome.visible = false;
 
       // Physically detach night PointLights & SpotLights -> Three.js compiles ultra-fast 2-light shader!
@@ -412,6 +429,7 @@ export class TougeSceneManager {
     }
 
     // Update active track materials & night-only glowing nodes (building windows, valley lights)
+    this.route7?.vehicle.activate(mapCfg?.id === 'lungcheung', isDay);
     if (mapCfg) {
       const entries = this.trackMatCache.get(mapCfg.modelUrl);
       if (entries) {
@@ -550,7 +568,8 @@ export class TougeSceneManager {
       if (mapCfg.id === 'lungcheung') {
         const { dressRoute7 } = await import('./route7');
         const west = track instanceof WestboundRoute7 ? track : new WestboundRoute7(track);
-        this.route7 = dressRoute7(trackGltf.scene, west.east, west);
+        this.route7 = await dressRoute7(trackGltf.scene, west.east, west, this.carRoot);
+        this.route7.configureSun(this.sunLight);
       }
       this.trackCache.set(modelUrl, trackScene);
       this.trackMatCache.set(modelUrl, matEntries);
@@ -562,6 +581,7 @@ export class TougeSceneManager {
     if (this.activeTrackGroup) this.scene.remove(this.activeTrackGroup);
     this.lampData = track.data.lamps;
     this.lampUpdateCounter = 7;
+    if (mapCfg?.id !== 'lungcheung') this.route7?.optics.release();
     this.activeMapCfg = mapCfg ?? null;
     this.scene.add(trackScene);
     this.activeTrackGroup = trackScene;
@@ -579,6 +599,7 @@ export class TougeSceneManager {
     ae86Scene.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         const mesh = obj as THREE.Mesh;
+        mesh.castShadow = mesh.receiveShadow = true;
         const mat = mesh.material as THREE.MeshStandardMaterial;
         if (!mat) return;
         if (mat.name === 'Mat_BrakeLight') {
@@ -609,6 +630,10 @@ export class TougeSceneManager {
         };
       }
     });
+  }
+
+  public get trafficDetails() {
+    return this.activeMapCfg?.id === 'lungcheung' ? this.route7?.fleet : undefined;
   }
 
   public toggleHeadlights() {
@@ -684,12 +709,15 @@ export class TougeSceneManager {
       const beamStrength = this.headlightAnim > 0.35 ? 68 * this.headlightAnim : 0;
       this.spotL.intensity = beamStrength;
       this.spotR.intensity = beamStrength;
-      this.tailGlow.intensity = 3.2 + brakeInput * 8.0;
+      const urban = this.activeMapCfg?.id === 'lungcheung';
+      this.tailGlow.position.set(0,urban ? .44 : .72,urban ? 1.935 : 2.35);
+      this.tailGlow.intensity = urban ? 1.18 + brakeInput * 3.5 : 3.2 + brakeInput * 8.0;
     }
     for (const m of this.headlightLensMaterials) {
       m.emissiveIntensity = isNight ? 0.2 + this.headlightAnim * 4.5 : 0.1;
     }
 
+    if (this.activeMapCfg?.id === 'lungcheung') this.route7?.vehicle.brake(!isNight, brakeInput);
     const brakeIntensity = (isNight ? 1.6 : 0.6) + brakeInput * 6.5;
     for (const m of this.brakeMaterials) {
       m.emissiveIntensity = brakeIntensity;
@@ -730,8 +758,11 @@ export class TougeSceneManager {
       }
     }
 
+    if (this.sunLight.castShadow) this.route7!.followRoad(this.sunLight, road);
     this.updateCamera(dt, car);
-    this.renderer.render(this.scene, this.camera);
+    if (this.activeMapCfg?.id === 'lungcheung' && this.route7) {
+      this.route7.optics.render(this.renderer,this.scene,this.camera,!isNight);
+    } else this.renderer.render(this.scene,this.camera);
   }
 
   private updateCamera(dt: number, car: FastBoatDriftCar) {
@@ -755,10 +786,11 @@ export class TougeSceneManager {
     const carFwdX = -Math.sin(car.yaw);
     const carFwdZ = -Math.cos(car.yaw);
 
+    const inKowloon = this.activeMapCfg?.id === 'lungcheung';
     const targetFov =
       this.cameraMode === 'hood' || this.cameraMode === 'bumper'
         ? 68 + Math.min(14, speed * 0.32)
-        : 60 + Math.min(14, speed * 0.28);
+        : (inKowloon ? 51 : 60) + Math.min(14, speed * 0.28);
     const nextFov = this.camera.fov + (targetFov - this.camera.fov) * Math.min(1, 6 * dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.04) {
       this.camera.fov = nextFov;
@@ -773,8 +805,9 @@ export class TougeSceneManager {
     if (this.cameraMode === 'chase' || this.cameraMode === 'close') {
       // Pull back slightly when car launches airborne so you see the full flip & tumble cinematically!
       const airPull = Math.min(3.0, car.airHeight * 0.65);
-      const dist = (this.cameraMode === 'chase' ? 6.1 : 4.4) + airPull;
-      const height = (this.cameraMode === 'chase' ? 2.55 : 1.98) + car.airHeight * 0.25;
+      const chase = this.cameraMode === 'chase';
+      const dist = (inKowloon ? (chase ? 6.95 : 5.74) : (chase ? 6.1 : 4.4)) + airPull;
+      const height = (inKowloon ? (chase ? 2.23 : 1.87) : (chase ? 2.55 : 1.98)) + car.airHeight * 0.25;
 
       const desiredCamX = car.x - cFwdX * dist;
       const desiredCamZ = car.z - cFwdZ * dist;

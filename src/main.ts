@@ -165,7 +165,7 @@ async function bootstrap() {
 
   applyHighwaySpec();
   await sceneMgr.loadBlenderAssets(track, initialCfg);
-  actorsRenderer.syncConfiguration(actors);
+  actorsRenderer.syncConfiguration(actors, sceneMgr.trafficDetails);
   actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
   actorsRenderer.update(actors, car.x, car.z, 0);
   hud.setTrack(trackData, initialCfg);
@@ -247,7 +247,7 @@ async function bootstrap() {
   function applyNpcCountChoice(count: number | null) {
     previewDirty = true;
     actors.setCustomNpcCount(count, car.trackProj.s);
-    actorsRenderer.syncConfiguration(actors);
+    actorsRenderer.syncConfiguration(actors, sceneMgr.trafficDetails);
     actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
     actorsRenderer.update(actors, car.x, car.z, performance.now() * 0.001);
     syncNpcSelectorUI();
@@ -302,7 +302,7 @@ async function bootstrap() {
       recorder.reset();
     }
     actors.configure(track, currentMapId, currentModeId, car.trackProj.s);
-    actorsRenderer.syncConfiguration(actors);
+    actorsRenderer.syncConfiguration(actors, sceneMgr.trafficDetails);
     actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
     actorsRenderer.update(actors, car.x, car.z, 0);
     syncMapSelectorUI(currentMapId);
@@ -335,7 +335,7 @@ async function bootstrap() {
 
       vfx.clearSkidMarks();
       actors.configure(nextTrack, mapId, currentModeId, nextTrack.data.startS);
-      actorsRenderer.syncConfiguration(actors);
+      actorsRenderer.syncConfiguration(actors, sceneMgr.trafficDetails);
       actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
       actorsRenderer.update(actors, car.x, car.z, 0);
       hud.setTrack(trackData, cfg);

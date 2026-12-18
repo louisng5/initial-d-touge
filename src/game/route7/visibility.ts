@@ -32,10 +32,12 @@ export function indexCorridor(mesh: THREE.Mesh, horizon = 1650) {
   geo.setIndex(sorted);
 
   const offset = (depth: number) => bins[THREE.MathUtils.clamp(Math.floor(depth / step), 0, bins.length - 1)];
-  mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    const centre = camera.position.z - min.z;
-    const start = offset(centre - horizon - margin);
-    const end = offset(centre + horizon + margin + step);
+  const select = (camera: THREE.Camera, range: number) => {
+    const centre = (camera.parent ? camera.matrixWorld.elements[14] : camera.position.z) - min.z;
+    const start = offset(centre - range - margin);
+    const end = offset(centre + range + margin + step);
     geo.setDrawRange(start, end - start);
   };
+  mesh.onBeforeRender = (_renderer, _scene, camera) => select(camera, horizon);
+  mesh.onBeforeShadow = (_renderer, _scene, camera) => select(camera, 270);
 }

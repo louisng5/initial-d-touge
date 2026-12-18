@@ -2,25 +2,28 @@ import * as THREE from 'three';
 import { WestboundRoute7 } from '../../physics/route7';
 import { bridges, paint, randomStream } from './surface';
 
-function skywalk(west: WestboundRoute7) {
+function skywalk(west: WestboundRoute7, retail: THREE.Texture, wall: THREE.Texture) {
   // Frame 295. Bow the glazing and the roof out over the shop entrances.
   // Keep the floor level with the exported walkway so the piers still meet it.
   const glass = paint(2048, 256, ctx => {
     const tint = ctx.createLinearGradient(0, 0, 0, 256);
     tint.addColorStop(0, '#243747');
     tint.addColorStop(0.42, '#41627a');
-    tint.addColorStop(0.65, '#92bbcc');
+    tint.addColorStop(0.65, '#779da9');
     tint.addColorStop(1, '#1c485d');
     ctx.fillStyle = tint;
     ctx.fillRect(0, 0, 2048, 256);
+    ctx.globalAlpha = .47;
+    for (let i=0; i<4; i++) ctx.drawImage(retail.image, i*512, 13,512,260);
+    ctx.globalAlpha = 1;
     for (let i = 0; i < 32; i++) {
       const x = i * 64;
       ctx.fillStyle = '#1e303e';
       ctx.fillRect(x, 8, 4, 246);
       ctx.fillStyle = '#d9eef424';
       ctx.fillRect(x + 4, 10, i % 3 ? 7 : 42, 226);
-      ctx.strokeStyle = i % 4 === 0 ? '#efe0c8' : '#a92734';
-      ctx.lineWidth = 9;
+      ctx.strokeStyle = i % 4 === 0 ? '#d6daca98' : '#832739cd';
+      ctx.lineWidth = 6;
       ctx.strokeRect(x + 6, i % 2 ? 112 : 140, 68, 62);
       ctx.strokeRect(x + 25, i % 2 ? 131 : 159, 30, 24);
     }
@@ -39,9 +42,29 @@ function skywalk(west: WestboundRoute7) {
     if (pos.getZ(i) > 0) pos.setZ(i, pos.getZ(i) + 1.65 * arc);
   }
   geometry.computeVertexNormals();
-  const concrete = new THREE.MeshLambertMaterial({ color: 0xb4b3ac });
+  const concrete = new THREE.MeshLambertMaterial({ color: 0xb4b3ac, map:wall });
+  concrete.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
+      vec2 m = vMapUv*vec2(10.,1.);
+      float pores = texture2D(map,m).g;
+      float line = smoothstep(.0,.015,abs(fract(m.x+.5)-.5));
+      diffuseColor.rgb *= (.41+pores*1.15)*(.6+.4*line);
+    `);
+  };
   const facade = new THREE.MeshLambertMaterial({map: glass, emissiveMap: glass, emissive: 0xffffff, emissiveIntensity: 0.38});
   const span = new THREE.Mesh(geometry, [concrete, concrete, concrete, concrete, facade, concrete]);
+  // Recess glass behind the extruded aluminium frames. Each mullion
+  // follows the bow and changing soffit height of the footbridge.
+  const glazingBars = new THREE.InstancedMesh(new THREE.BoxGeometry(),
+    new THREE.MeshStandardMaterial({color:0x768289,roughness:.34}),31);
+  const matrix = new THREE.Matrix4();
+  for (let i=1; i<32; i++) {
+    const t = 2*i/32-1, arc = 1-t*t;
+    matrix.makeScale(i%4 === 0 ? .115 : .057,3.68+1.25*arc,.105);
+    matrix.setPosition(19.5*t,.625*arc,2.45+1.65*arc);
+    glazingBars.setMatrixAt(i-1,matrix);
+  }
+  span.add(glazingBars);
   const p = west.east.sampleAtS(7115);
   span.rotation.y = -Math.atan2(p.fx, -p.fz) + Math.PI;
   span.position.set(p.centerX + 6.45 * p.rx, p.elevationY + 7.81, p.centerZ + 6.45 * p.rz);
@@ -141,12 +164,14 @@ function floweringHedge() {
   return new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.4 });
 }
 
-export function westboundLandmarks(west: WestboundRoute7) {
+export function westboundLandmarks(west: WestboundRoute7, retail: THREE.Texture, wall: THREE.Texture) {
   const group = new THREE.Group();
   group.name = 'Route7_Landmarks';
   const blueGlass = screen(false), gold = railing('#d6ac49');
   group.add(
-    skywalk(west),
+    skywalk(west, retail, wall),
+    roadsideStrip(west, 7958, 7690, -7.3, .83, 1.24, 3.4, railing('#707776')),
+    roadsideStrip(west, 9670, 9300, -8.7, .32, 1.46, 3.6, railing('#797972')),
     roadsideStrip(west, 8730, 8150, -6, 0.9, 0.78, 3.7, railing('#c44437')),
     roadsideStrip(west, 7750, 7060, 6.27, 0.81, 1.02, 8, floweringHedge()),
     roadsideStrip(west, 5530, 4890, -6, 0.85, 3.35, 4.5, blueGlass),
