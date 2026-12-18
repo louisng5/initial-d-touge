@@ -67,6 +67,23 @@ describe('Lung Cheung Road westbound', () => {
     expect(car.trackProj.s).toBeCloseTo(west.data.startS);
   });
 
+  it('staggers traffic in all three lanes while leaving a passable gap at each start', () => {
+    const actors = new TougeActorsManager(west, 'lungcheung', 'traffic-run');
+    for (const stop of practiceStarts) {
+      const s = west.atStation(stop.station);
+      actors.reset(s);
+      const first = actors.npcs.slice(0, 3);
+      expect(new Set(first.map(n => n.laneIdx)).size).toBe(3);
+      expect(first.every(n => n.s - n.halfLength > s + 30 && n.s < s + 110)).toBe(true);
+      for (const car of actors.npcs) {
+        const nearby = actors.npcs.filter(n => Math.abs(n.s - car.s) < 24);
+        expect(new Set(nearby.map(n => n.laneIdx)).size).toBeLessThan(3);
+      }
+    }
+    actors.configure(west, 'lungcheung', 'time-attack');
+    expect(actors.npcs).toHaveLength(0);
+  });
+
   it('can drive from Kowloon Bay through the timing gate using steering and pedals alone', () => {
     const car = new FastBoatDriftCar(west);
     car.highwaySpec = true;

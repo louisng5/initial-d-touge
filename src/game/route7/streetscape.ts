@@ -2,63 +2,31 @@ import * as THREE from 'three';
 import { TougeTrack } from '../../physics/track';
 import { bridges, paint, randomStream } from './surface';
 
-// Build clustered, shaded leaf crowns once. Each stand is two intersecting
-// cutouts with independent sizes and bearings, batched by stretch of road.
-function canopy() {
-  return paint(512, 512, ctx => {
-    const rng = randomStream(439);
-    ctx.lineCap = 'round';
-    const branch = (x: number, y: number, dx: number, dy: number, width: number) => {
-      ctx.strokeStyle = '#423c32';
-      ctx.lineWidth = width;
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.quadraticCurveTo(x + 0.35 * dx, y + 0.82 * dy, x + dx, y + dy);
-      ctx.stroke();
-    };
-    branch(256, 512, -5, -221, 16);
-    for (let i = 0; i < 24; i++) branch(252, 404 - rng() * 80, rng() * 336 - 168, -165, 4 + 6 * rng());
-    for (let i = 0; i < 145; i++) {
-      const a = rng() * Math.PI * 2;
-      const d = Math.sqrt(rng());
-      const x = 256 + 184 * Math.cos(a) * d;
-      const y = 187 + 125 * Math.sin(a) * d;
-      const r = 24 + rng() * 41;
-      const hue = 83 + 33 * rng();
-      const l = 15 + rng() * 11 + (190 - y) * 0.06;
-      ctx.fillStyle = `hsl(${hue}, 33%, ${l - 7}%)`;
-      ctx.beginPath();
-      ctx.ellipse(x, y, r * 0.84, r * 0.68, 0, 0, Math.PI * 2);
-      ctx.fill();
-      for (let k = 0; k < 160; k++) {
-        const theta = rng() * Math.PI * 2;
-        const radius = Math.sqrt(rng()) * r;
-        const dy = radius * Math.sin(theta);
-        const lum = l + 12 * rng() - 13 * dy / r;
-        ctx.fillStyle = `hsl(${hue}, 29%, ${lum}%)`;
-        ctx.beginPath();
-        ctx.ellipse(x + Math.cos(theta) * radius, y + dy * 0.86, 2 + rng() * 6, 2 + rng() * 3, theta, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  });
-}
-
-export function roadsideTrees(track: TougeTrack) {
+// Two views per stand keep trees visible at oblique angles. Each tree
+// texture was baked from a high-detail mesh with separate branch and leaf materials.
+export async function roadsideTrees(track: TougeTrack) {
+  const loader = new THREE.TextureLoader();
+  const materials = await Promise.all(['canopy', 'roadside'].map(async name => {
+    const map = await loader.loadAsync('/route7/' + name + '.webp');
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({map, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true});
+  }));
   const rng = randomStream(1927);
   const trees = new THREE.Group();
   trees.name = 'Route7_Banyans';
   const geometry = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  // Baked crown shading avoids a sharp change in brightness between planes.
-  const material = new THREE.MeshBasicMaterial({ map: canopy(), side: THREE.DoubleSide, alphaTest: 0.44 });
   const obj = new THREE.Object3D();
   const tint = new THREE.Color();
   for (let start = 0; start < track.data.totalLength; start += 400) {
-    const matrices: THREE.Matrix4[] = [];
+    const batches: THREE.Matrix4[][] = [[], []];
     const plant = (s: number, lat: number, lift: number, height: number) => {
       const p = track.sampleAtS(s);
       obj.position.set(p.centerX + lat * p.rx, p.elevationY - lat * Math.sin(p.bank) + lift, p.centerZ + lat * p.rz);
-      obj.scale.set(height * (0.85 + rng() * 0.32), height, 1);
+      const type = rng() < 0.66 ? 0 : 1;
+      const matrices = batches[type];
+      const width = Math.min(height * (0.78 + rng() * 0.42), 2 * (lat < 0 ? -lat - 7.7 : lat - 21.9));
+      obj.scale.set(width, height, 1);
       obj.rotation.y = Math.PI * rng();
       for (let k = 0; k < 2; k++) {
         obj.updateMatrix();
@@ -71,26 +39,35 @@ export function roadsideTrees(track: TougeTrack) {
       const slope = s >= 2391 && s <= 6310;
       // Leave gaps for the Wong Tai Sin shopping frontage and the railway.
       if (slope) {
-        plant(s, -20 - rng() * 4, 6, 9 + rng() * 9);
+        plant(s, -22 - rng() * 5, 3.5, 12 + rng() * 10);
+        plant(s, -42 - rng() * 8, 18, 16 + rng() * 14);
+        plant(s, -15 - rng() * 2, 7, 13 + rng() * 13);
+        plant(s, -12.5 - rng(), 2.5, 7 + rng() * 6);
         plant(s, -30 - rng() * 17, 12, 12 + rng() * 13);
         plant(s, -58 - rng() * 22, 28, 15 + rng() * 12);
       } else if ((s < 7010 || s > 7230) && rng() < 0.85) {
         plant(s, -14.5 - rng() * 3, -1, 8 + rng() * 7);
       }
       const clear = (s > 7010 && s < 7230) || (s > 4150 && s < 5520) || (s > 3040 && s < 3800);
-      if (!clear && s < 9300 && rng() < (slope ? 0.22 : 0.78)) {
-        plant(s, 32 + rng() * 3, -3, 9 + rng() * 8);
+      if (!clear && (s < 7964 || s > 8066) && s < 9300 && rng() < (slope ? 0.22 : 0.78)) {
+        plant(s, 30 + rng() * 3, -3, 9 + rng() * 10);
       }
     }
-    const stand = new THREE.InstancedMesh(geometry, material, matrices.length);
-    matrices.forEach((matrix, i) => {
-      stand.setMatrixAt(i, matrix);
-      if (i % 2 === 0) tint.setRGB(0.6 + rng() * 0.45, 0.58 + rng() * 0.4, 0.56 + rng() * 0.35);
-      stand.setColorAt(i, tint);
+    batches.forEach((matrices, type) => {
+      if (!matrices.length) return;
+      const stand = new THREE.InstancedMesh(geometry, materials[type], matrices.length);
+      matrices.forEach((matrix, i) => {
+        stand.setMatrixAt(i, matrix);
+        if (i % 2 === 0) tint.setRGB(0.64 + rng() * 0.40, 0.72 + rng() * 0.38, 0.64 + rng() * 0.45);
+        stand.setColorAt(i, tint);
+      });
+      trees.add(stand);
     });
-    trees.add(stand);
   }
-  return { trees, setDay: (day: boolean) => material.color.setHex(day ? 0xe5efee : 0x343f59) };
+  const setDay = (day: boolean) => {
+    for (const material of materials) material.color.setHex(day ? 0xeafffa : 0x465372);
+  };
+  return { trees, setDay };
 }
 
 function signTexture(en: string, zh: string) {
@@ -169,6 +146,14 @@ export function roadsideStructures(track: TougeTrack) {
     awning.position.copy(block.position);
     awning.translateZ(5.6);
     root.add(awning);
+    // Recessed glazed shop fronts, with columns supporting the projecting
+    // walkway. Keep the whole colonnade in a single draw call on each side.
+    const pillars = new THREE.InstancedMesh(new THREE.BoxGeometry(.59, 7.0, .64), stone, 20);
+    pillars.rotation.copy(block.rotation);
+    pillars.position.copy(block.position);
+    const post = new THREE.Matrix4();
+    for (let i=0; i<20; i++) pillars.setMatrixAt(i,post.makeTranslation(i*7.9-75,-3.65,5.51));
+    root.add(pillars);
   }
   return root;
 }
@@ -196,6 +181,26 @@ function mallFrontage(south: boolean) {
       ctx.fillRect(x + 2, 209, 43, 5);
       ctx.fillStyle = '#d5a76f44';
       ctx.fillRect(x + 2, 215, 43, 13 + 64 * rng());
+      // Ceiling strips and shelving behind the tinted street-level glass.
+      const warm = rng() > .44;
+      ctx.fillStyle = warm ? '#ceaf883b' : '#94b7da35';
+      ctx.fillRect(x+3,225,42,90);
+      for (let j=0; j<3; j++) {
+        const y=244+j*22;
+        ctx.fillStyle = '#0e1016';
+        ctx.fillRect(x+2,y,43,5);
+        for (let k=0;k<7;k++) {
+          ctx.fillStyle = rng()>.69 ? '#18191a' : warm ? '#b4835fa1' : '#66809790';
+          ctx.fillRect(x+3+6*k,y,5,-3-rng()*14);
+        }
+        ctx.fillStyle = warm ? '#ffe5acc2' : '#d6ebfc85';
+        ctx.fillRect(x+3,y-1,41,1.7);
+      }
+      ctx.fillStyle = '#9fbddb42';
+      ctx.fillRect(x+3,218,rng()*16,92);
+      ctx.fillStyle = '#1b2532';
+      ctx.fillRect(x+22,217,3,101);
+      ctx.fillRect(x,303,49,9);
       if (i % 4 === 0) {
         ctx.fillStyle = '#a59e90';
         ctx.fillRect(x, 177, 16, 207);

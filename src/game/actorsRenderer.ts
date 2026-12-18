@@ -491,6 +491,9 @@ export class TougeActorsRenderer {
       this.npcRigs.set(npc.id, rig);
       this.group.add(rig.root);
     }
+    this.group.traverse(obj => {
+      if (obj instanceof THREE.Mesh && !obj.material.transparent) obj.castShadow = obj.receiveShadow = true;
+    });
     this.setTimeOfDay(this.timeOfDay);
   }
 

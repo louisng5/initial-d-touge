@@ -89,21 +89,21 @@ export function surfaceLighting(road: THREE.Mesh<THREE.BufferGeometry, THREE.Mes
     const u = uv.getX(i);
     let light = 1;
     for (const [centre] of bridges) {
-      light = Math.min(light, 0.34 + 0.66 * clamp((Math.abs(s - centre - 3 * u) - 1.9) / 2, 0, 1));
+      light = Math.min(light, 0.78 + 0.22 * clamp((Math.abs(s - centre - 3 * u) - 1.9) / 2, 0, 1));
     }
     for (const centre of flyovers) {
-      light = Math.min(light, 0.3 + 0.7 * clamp((Math.abs(s - centre - 6 * u) - 5.6) / 2, 0, 1));
+      light = Math.min(light, 0.72 + 0.28 * clamp((Math.abs(s - centre - 6 * u) - 5.6) / 2, 0, 1));
     }
     if (uv.getY(i) > 1) {
       // The arcades, the sound screens and the yellow truss cast deeper shade.
       const shops = clamp((78 - Math.abs(s - 7115)) / 8, 0, 1);
       const screen = clamp((320 - Math.abs(s - 5210)) / 5, 0, 1);
       const truss = clamp((6 - Math.abs(s - 7942 - 3 * u)) / 2, 0, 1);
-      light *= 1 - 0.54 * Math.max(truss, shops * clamp(2 - 3 * u, 0, 1), screen * clamp(1 - 3 * u, 0, 1));
+      light *= 1 - 0.22 * Math.max(truss, shops * clamp(2 - 3 * u, 0, 1), screen * clamp(1 - 3 * u, 0, 1));
     }
     const mottling = 0.48 + 0.29 * Math.sin(s * 0.33 + 4 * u) + 0.21 * Math.sin(s * 0.68);
     const treeShade = Math.max(0, 1 - u * 3) * mottling;
-    light *= 1 - treeShade * 0.55;
+    light *= 1 - treeShade * 0.25;
     day.setXYZ(i, light, light, 0.9 * light + 0.1);
     let nearest = Infinity;
     for (const p of poles) nearest = Math.min(nearest, Math.abs(s - p));

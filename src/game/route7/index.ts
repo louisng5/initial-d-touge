@@ -3,26 +3,42 @@ import { WestboundRoute7 } from '../../physics/route7';
 import { TougeTrack } from '../../physics/track';
 import { approachMarkings, castConcrete, surfaceLighting } from './surface';
 import { roadsideStructures, roadsideTrees } from './streetscape';
-import { coastalSky, lampHalos } from './sky';
+import { surfaceDetail, barrierMaterial, roadMaterial, structureMaterial } from './materials';
+import { lionRock } from './ridge';
+import { diamondHillDecks, districtBuildings } from './buildings';
+import { vehicleFinish } from './finish';
+import { castShadows, daylight, configureSun, followRoad } from './sun';
+import { lampHalos } from './sky';
 import { roadsideSigns, westboundSigns, westboundMarkings } from './directions';
 import { westboundLandmarks } from './landmarks';
 import { indexCorridor } from './visibility';
 
-export function dressRoute7(scene: THREE.Group, track: TougeTrack, west: WestboundRoute7) {
+export async function dressRoute7(scene: THREE.Group, track: TougeTrack, west: WestboundRoute7, car: THREE.Group) {
   const mesh = (name: string) => scene.getObjectByName(name) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
   const road = mesh('Touge_Road_Asphalt');
   castConcrete(mesh('Touge_Guardrails'), track);
+  mesh('HK_Landmark_LionRock').visible = false;
+  mesh('HK_Landmark_LionRockCliff').visible = false;
+  scene.add(lionRock());
   // Distant peaks need a longer visibility range than street-level buildings.
-  // Otherwise the light fog turns Lion Rock into a flat white cutout in daylight.
-  for (const name of ['LionRock', 'LionRockCliff', 'BeaconHillPeak', 'BeaconHillRadarDome']) {
+  for (const name of ['BeaconHillPeak', 'BeaconHillRadarDome']) {
     const peak = mesh('HK_Landmark_' + name);
     peak.material.onBeforeCompile = shader => {
       shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>',
-        '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= 0.27;\n#endif');
+        '#include <fog_vertex>\n#ifdef USE_FOG\n vFogDepth *= 0.165;\n#endif');
     };
   }
   const lightRoad = surfaceLighting(road, track);
-  const {trees, setDay} = roadsideTrees(track);
+  const [{trees, setDay}, sunlight, detail, vehicle] = await Promise.all([
+    roadsideTrees(track), daylight(), surfaceDetail(), vehicleFinish(car),
+  ]);
+  const lightBuildings = districtBuildings(scene, detail.concrete, vehicle.probe);
+  roadMaterial(road.material, detail);
+  barrierMaterial(mesh('Touge_Guardrails').material, detail);
+  for (const name of ['HK_Flyovers_Concrete', 'HK_MTR_KwunTongViaduct', 'HK_Footbridges_Structure',
+    'HK_GEO_RetainingWalls', 'HK_Flyovers_Parapets', 'HK_North_UrbanGround', 'HK_Kowloon_Ground']) {
+    structureMaterial(mesh(name).material, detail.concrete);
+  }
   // Sections with a low divider allow views across both carriageways.
   const hedge = mesh('HK_Median_Hedge');
   const pos = hedge.geometry.getAttribute('position');
@@ -53,19 +69,20 @@ export function dressRoute7(scene: THREE.Group, track: TougeTrack, west: Westbou
   const halos = lampHalos(track);
   scene.add(trees, roadsideStructures(track), approachMarkings(track), halos);
   scene.add(roadsideSigns(west), westboundSigns(west), westboundMarkings(west), westboundLandmarks(west));
+  scene.add(diamondHillDecks(track,detail.concrete));
+  castShadows(scene);
   const setLighting = (day: boolean) => {
     halos.visible = !day;
     lightRoad(day);
+    lightBuildings(day);
     setDay(day);
     hedge.material.color.setHex(day ? 0x416332 : 0x374831);
-    for (const name of ['HK_Landmark_LionRock', 'HK_Landmark_BeaconHillPeak']) {
-      mesh(name).material.color.setHex(day ? 0x354940 : 0x15202c);
-    }
+    mesh('HK_Landmark_BeaconHillPeak').material.color.setHex(day ? 0x354940 : 0x15202c);
     mesh('Touge_Mountain_Terrain').material.color.setHex(day ? 0x48614a : 0x263f3a);
     mesh('HK_GEO_RetainingWalls').material.color.setHex(day ? 0xc4c8c9 : 0x858895);
     mesh('HK_NoiseBarrier_Panels').material.opacity = 0.32;
     mesh('HK_Footbridges_Glass').material.opacity = 0.68;
     mesh('Touge_Guardrails').material.color.setHex(day ? 0xdedbd0 : 0xa8a6a0);
   };
-  return { setLighting, sky: coastalSky() };
+  return { setLighting, vehicle, configureSun, followRoad, ...sunlight };
 }

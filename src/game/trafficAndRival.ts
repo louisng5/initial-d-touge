@@ -105,6 +105,8 @@ const NPC_COLORS = [
 
 const NPC_STYLES: NpcCarStyle[] = ['sedan', 'kei-van', 'hatch', 'sedan'];
 const HIGHWAY_STYLES: NpcCarStyle[] = ['box-truck', 'sedan', 'kei-van', 'hatch', 'sedan', 'box-truck', 'sedan'];
+// Stagger the first vehicles so the left lane does not hide the entire pack.
+const HK_CRUISE_LANES = [0, 2, 1, 2, 1, 0, 1, 0, 2];
 const HK_HIGHWAY_STYLES: NpcCarStyle[] = ['hk-bus', 'hk-taxi', 'hk-minibus', 'sedan', 'hk-taxi', 'box-truck', 'hk-taxi', 'hk-minibus', 'hatch'];
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -268,10 +270,10 @@ export class TougeActorsManager {
     }
 
     // 2. Spawn NPC Traffic (mode default or user-chosen count 0..80!)
-    this.spawnTraffic(startS);
+    this.spawnTraffic(startS, true);
   }
 
-  private spawnTraffic(playerS: number) {
+  private spawnTraffic(playerS: number, atStart = false) {
     const mode = getModeConfig(this.modeId);
     const rw = this.track.data.roadHalfWidth;
     const startS = Math.max(this.track.data.startS, playerS);
@@ -290,6 +292,8 @@ export class TougeActorsManager {
         ? [-rw * 0.66, 0.0, rw * 0.66] // Authentic 3-lane HK Lung Cheung Road!
         : [-rw * 0.74, -rw * 0.25, rw * 0.25, rw * 0.74]; // 4-lane Wangan Expressway!
       const nLanes = lanes.length;
+      const cruise = isHk && this.modeId === 'traffic-run';
+      const styles = isHk ? HK_HIGHWAY_STYLES : HIGHWAY_STYLES;
       const laneBaseKmh = isHk ? [64, 86, 108] : [68, 86, 104, 122];
       const count = desiredCount;
       const maxSpan = Math.max(220, finishS - startS - 110);
@@ -297,15 +301,18 @@ export class TougeActorsManager {
       const step = packSpan / Math.max(1, count);
 
       for (let i = 0; i < count; i++) {
-        let laneIdx = (i * 3 + (i >> 2)) % nLanes;
-        const s = clamp(startS + 75 + i * step + ((i * 19) % 16), startS + 70, finishS - 75);
+        let laneIdx = cruise ? HK_CRUISE_LANES[i % HK_CRUISE_LANES.length] : (i * 3 + (i >> 2)) % nLanes;
+        // Keep the longer sight distance for live changes at cruising speed.
+        const groupStart = cruise && atStart && i < 3;
+        const gap = groupStart ? 38 + i * 30 : 75 + i * step + ((i * 19) % 16);
+        const s = clamp(startS + gap, startS + (groupStart ? 38 : 70), finishS - 75);
         if (this.wouldBlockAllLanes(s, laneIdx, -1, nLanes)) {
           laneIdx = (laneIdx + 1) % nLanes;
         }
         const laneLat = lanes[laneIdx];
-        let style = isHk
-          ? HK_HIGHWAY_STYLES[i % HK_HIGHWAY_STYLES.length]
-          : HIGHWAY_STYLES[i % HIGHWAY_STYLES.length];
+        // Put the shorter minibus ahead of the double-decker.
+        const styleIndex = cruise && i < 3 ? 2 - i : i;
+        let style = styles[styleIndex % styles.length];
         if ((style === 'box-truck' || style === 'hk-bus') && laneIdx >= nLanes - 1) {
           style = isHk ? 'hk-taxi' : 'sedan';
         }
