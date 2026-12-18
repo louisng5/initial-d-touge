@@ -79,13 +79,15 @@ export function districtBuildings(scene: THREE.Group, track:TougeTrack, concrete
       shader.uniforms.homes = {value: textures.housing};
       shader.uniforms.offices = {value: offices};
       shader.uniforms.sunUp = lit;
-      shader.vertexShader = 'attribute vec4 building; varying vec4 block; varying vec3 facadePos;\n' +
+      // The per-building seed must not be interpolated. Even tiny perspective
+      // interpolation errors change the window hash, causing sparkling lights.
+      shader.vertexShader = 'attribute vec4 building; flat out vec4 block; varying vec3 facadePos;\n' +
         shader.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\n block = building; facadePos = position;');
       shader.fragmentShader = `
         uniform sampler2D glazing, weather, homes, offices;
         uniform float sunUp;
-        varying vec4 block;
+        flat in vec4 block;
         varying vec3 facadePos;
       ` + shader.fragmentShader.replace('#include <map_fragment>', `
           int design = int(block.x+.5);
@@ -97,7 +99,9 @@ export function districtBuildings(scene: THREE.Group, track:TougeTrack, concrete
           float across = 18.*vMapUv.x;
           float col = across / (office ? 1.65 : 2.7);
           vec2 flatId = floor(vec2(col,storey));
-          float unit = fract(sin(dot(flatId+seed*33.,vec2(51.52,32.55)))*2917.7);
+          vec3 hash=fract(vec3(flatId,seed*431.)*vec3(.1031,.103,.0973));
+          hash+=dot(hash,hash.yzx+33.33);
+          float unit=fract((hash.x+hash.y)*hash.z);
           float tier = fract(storey);
           vec2 pane = vec2(fract(col),tier);
           vec3 raw;

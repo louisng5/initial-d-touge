@@ -470,10 +470,13 @@ export class TougeSceneManager {
       // Convert heavy PBR MeshStandardMaterial on static track meshes to fast MeshLambertMaterial (3-4x faster FPS!)
       // and prepare natural bright daytime colors alongside original night colors!
       trackScene.traverse((obj) => {
-        if (
-          obj.name === 'Touge_ValleyCityLights' ||
-          obj.name === 'HK_Building_Windows'
-        ) {
+        if (mapCfg.id === 'lungcheung' && obj.name === 'HK_Building_Windows') {
+          // The district shaders now light the individual panes. The old
+          // rectangular glow strips ignore the floor levels of the new walls.
+          obj.visible = false;
+          return;
+        }
+        if (obj.name === 'Touge_ValleyCityLights' || obj.name === 'HK_Building_Windows') {
           nightOnly.push(obj);
         }
         if ((obj as THREE.Mesh).isMesh) {
