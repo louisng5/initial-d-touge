@@ -132,7 +132,7 @@ async function bootstrap() {
   });
 
   applyHighwaySpec();
-  await sceneMgr.loadBlenderAssets(trackData.lamps, initialCfg);
+  await sceneMgr.loadBlenderAssets(track, initialCfg);
   actorsRenderer.syncConfiguration(actors);
   actorsRenderer.setTimeOfDay(sceneMgr.timeOfDay);
   actorsRenderer.update(actors, car.x, car.z, 0);
@@ -275,7 +275,7 @@ async function bootstrap() {
     try {
       const nextData = await loadTrackData(mapId);
       const nextTrack = new TougeTrack(nextData);
-      await sceneMgr.switchTrackScene(cfg.modelUrl, nextData.lamps, cfg);
+      await sceneMgr.switchTrackScene(nextTrack, cfg);
 
       currentMapId = mapId;
       currentModeId = mode;

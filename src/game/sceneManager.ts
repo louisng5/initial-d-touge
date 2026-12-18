@@ -3,6 +3,7 @@ import { contactShadow } from './contactShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { TougeMapConfig } from '../physics/maps';
+import { TougeTrack } from '../physics/track';
 import { TrackLamp } from '../physics/types';
 
 export type CameraMode = 'chase' | 'close' | 'hood' | 'bumper';
@@ -31,6 +32,7 @@ export class TougeSceneManager {
   private shadow = contactShadow(1.72, 4.25);
   private carLoaded = false;
   private activeTrackGroup: THREE.Object3D | null = null;
+  private route7?: ReturnType<typeof import('./route7').dressRoute7>;
   private activeMapCfg: TougeMapConfig | null = null;
   private trackCache = new Map<string, THREE.Object3D>();
   private trackMatCache = new Map<string, TrackDayNightEntry[]>();
@@ -342,7 +344,7 @@ export class TougeSceneManager {
       const dayFog = isHkMap ? 0xc6dff5 : mapCfg?.id === 'wangan' ? 0xa9d2f2 : 0x9ac4e8;
       const dayFogDensity =
         mapCfg?.id === 'lungcheung'
-          ? 0.00024
+          ? 0.00135
           : mapCfg?.id === 'hkisland'
             ? 0.00032
             : mapCfg?.id === 'wangan'
@@ -352,7 +354,9 @@ export class TougeSceneManager {
       this.scene.fog = new THREE.FogExp2(dayFog, dayFogDensity);
       if (this.skyDome) {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
-        sm.map = this.skyDayTex;
+        const coastal = mapCfg?.id === 'lungcheung';
+        sm.map = coastal && this.route7 ? this.route7.sky : this.skyDayTex;
+        sm.toneMapped = !coastal;
         sm.needsUpdate = true;
         this.skyDome.visible = true;
       }
@@ -387,10 +391,11 @@ export class TougeSceneManager {
       if (this.starDome) this.starDome.visible = true;
       if (this.skyDome) {
         const sm = this.skyDome.material as THREE.MeshBasicMaterial;
+        sm.toneMapped = true;
         sm.map = this.skyNightTex;
         sm.needsUpdate = true;
         this.skyDome.visible =
-          mapCfg?.id === 'lungcheung' || mapCfg?.id === 'hkisland' || mapCfg?.id === 'wangan';
+          mapCfg?.id === 'hkisland' || mapCfg?.id === 'wangan';
       }
 
       if (!this.nightLightsAttached) {
@@ -414,6 +419,7 @@ export class TougeSceneManager {
           e.mat.emissiveIntensity = isDay ? e.dayEmissiveIntensity : e.nightEmissiveIntensity;
         }
       }
+      if (mapCfg.id === 'lungcheung') this.route7?.setLighting(isDay);
       const nightNodes = this.trackNightOnlyNodes.get(mapCfg.modelUrl);
       if (nightNodes) {
         for (const node of nightNodes) {
@@ -423,18 +429,18 @@ export class TougeSceneManager {
     }
   }
 
-  public async loadBlenderAssets(lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
+  public async loadBlenderAssets(track: TougeTrack, mapCfg: TougeMapConfig) {
     if (!this.carLoaded) {
       const carGltf = await this.gltfLoader.loadAsync('/models/ae86_trueno.glb');
       this.mountAE86Scene(carGltf.scene);
       this.carLoaded = true;
     }
 
-    const modelUrl = mapCfg?.modelUrl ?? '/models/akina_downhill.glb';
-    await this.switchTrackScene(modelUrl, lamps, mapCfg);
+    await this.switchTrackScene(track, mapCfg);
   }
 
-  public async switchTrackScene(modelUrl: string, lamps: TrackLamp[], mapCfg?: TougeMapConfig) {
+  public async switchTrackScene(track: TougeTrack, mapCfg: TougeMapConfig) {
+    const { modelUrl } = mapCfg;
     let trackScene = this.trackCache.get(modelUrl);
     if (!trackScene) {
       const trackGltf = await this.gltfLoader.loadAsync(modelUrl);
@@ -540,6 +546,10 @@ export class TougeSceneManager {
         }
       });
 
+      if (mapCfg.id === 'lungcheung') {
+        const { dressRoute7 } = await import('./route7');
+        this.route7 = dressRoute7(trackGltf.scene, track);
+      }
       this.trackCache.set(modelUrl, trackScene);
       this.trackMatCache.set(modelUrl, matEntries);
       this.trackNightOnlyNodes.set(modelUrl, nightOnly);
@@ -548,7 +558,7 @@ export class TougeSceneManager {
     // Commit the swap only once the replacement is ready. A failed request
     // leaves the active track, lights and time of day intact.
     if (this.activeTrackGroup) this.scene.remove(this.activeTrackGroup);
-    this.lampData = lamps;
+    this.lampData = track.data.lamps;
     this.lampUpdateCounter = 7;
     this.activeMapCfg = mapCfg ?? null;
     this.scene.add(trackScene);
