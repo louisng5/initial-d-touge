@@ -3,6 +3,7 @@ import { contactShadow } from './contactShadow';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FastBoatDriftCar } from '../physics/fastBoatPhysics';
 import { TougeMapConfig } from '../physics/maps';
+import { WestboundRoute7 } from '../physics/route7';
 import { TougeTrack } from '../physics/track';
 import { TrackLamp } from '../physics/types';
 
@@ -548,7 +549,8 @@ export class TougeSceneManager {
 
       if (mapCfg.id === 'lungcheung') {
         const { dressRoute7 } = await import('./route7');
-        this.route7 = dressRoute7(trackGltf.scene, track);
+        const west = track instanceof WestboundRoute7 ? track : new WestboundRoute7(track);
+        this.route7 = dressRoute7(trackGltf.scene, west.east, west);
       }
       this.trackCache.set(modelUrl, trackScene);
       this.trackMatCache.set(modelUrl, matEntries);

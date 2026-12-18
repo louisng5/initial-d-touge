@@ -859,6 +859,29 @@ body,
   .start-card { max-height: 76vh; }
 }
 
+/* Route 7 uses the same controls in the selector and the on-track setup menu. */
+.route-controls:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+.route-controls select {
+  flex: 1;
+  min-width: 0;
+  padding: 7px;
+  font: 700 12px sans-serif;
+  background: #152339;
+  color: #d5e8ff;
+  border: 1px solid #526681;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#race-options .route-controls { margin-top: 6px; }
+@media (min-width: 900px) and (max-height: 735px) {
+  .start-card { gap: 9px; padding-block: 15px; }
+  .stage-option { padding-block: 7px; }
+}
+
 /* Finish modal */
 #finish-modal {
   position: fixed;

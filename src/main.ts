@@ -9,6 +9,7 @@ import { TougeActorsManager } from './game/trafficAndRival';
 import { DriftVFX } from './game/vfx';
 import { FastBoatDriftCar } from './physics/fastBoatPhysics';
 import { getMapConfig, TOUGE_MAPS, TougeMapId } from './physics/maps';
+import { courseConfig, practiceStarts, WestboundRoute7 } from './physics/route7';
 import { TougeTrack } from './physics/track';
 import { loadSavedTuning, PhysicsTuningParams } from './physics/tuningParams';
 import { AssistMode, EngineSpecId, TrackData, TransmissionMode } from './physics/types';
@@ -43,7 +44,33 @@ async function bootstrap() {
   const loadStatus = document.getElementById('load-status')!;
   const setup = document.getElementById('race-options') as HTMLDetailsElement;
   const previewPanel = startOverlay.querySelector<HTMLElement>('.start-card')!;
-  const requestedMap = new URLSearchParams(location.search).get('map');
+  const params = new URLSearchParams(location.search);
+  const requestedMap = params.get('map');
+  let westbound = params.get('direction') !== 'east';
+  const routeControls = [startMapGrid, hudMapSwitcher].map(grid => {
+    const row = document.createElement('div');
+    row.className = 'route-controls';
+    row.hidden = true;
+    const direction = document.createElement('select');
+    direction.setAttribute('aria-label', '龍翔道行車方向');
+    direction.add(new Option('西行 · 往葵涌', 'west'));
+    direction.add(new Option('東行 · 往觀塘', 'east'));
+    const start = document.createElement('select');
+    start.setAttribute('aria-label', '西行起點');
+    start.add(new Option('全程 · 九龍灣起步', ''));
+    for (const stop of practiceStarts) start.add(new Option('練習 · ' + stop.label, stop.id));
+    row.append(direction, start);
+    grid.after(row);
+    direction.onchange = () => {
+      direction.blur();
+      void selectMap('lungcheung', currentModeId, direction.value === 'west');
+    };
+    start.onchange = () => {
+      start.blur();
+      chooseSection(start.value);
+    };
+    return { row, direction, start };
+  });
   let currentMapId: TougeMapId = TOUGE_MAPS.find(m => m.id === requestedMap)?.id ?? 'akina';
   let currentModeId: GameModeId = 'duel-1v1';
 
@@ -104,16 +131,21 @@ async function bootstrap() {
     return data;
   }
 
+  async function loadCourse(id: TougeMapId, west: boolean) {
+    const base = new TougeTrack(await loadTrackData(id));
+    return id === 'lungcheung' && west ? new WestboundRoute7(base) : base;
+  }
+
   let currentEngine: EngineSpecId = 'stock-4age';
   let currentAssist: AssistMode = 'sat-assist';
   let currentTrans: TransmissionMode = 'auto';
   let switchingMap = false;
 
   // A shared stage URL loads only that course.
-  const initialCfg = getMapConfig(currentMapId);
+  const initialCfg = courseConfig(currentMapId, westbound);
   setSelectorsDisabled(true);
-  let trackData = await loadTrackData(currentMapId);
-  let track = new TougeTrack(trackData);
+  let track = await loadCourse(currentMapId, westbound);
+  let trackData = track.data;
 
   // 2. Initialize Fast-Boat Momentum Drift Physics Engine, 1v1 Rival & NPC Traffic, Three.js Scene, VFX, Audio & HUD
   let activeTuning: PhysicsTuningParams = loadSavedTuning();
@@ -154,7 +186,7 @@ async function bootstrap() {
 
   function setSelectorsDisabled(disabled: boolean) {
     for (const btn of [...hudMapButtons, ...startMapButtons, ...hudModeButtons, ...startModeButtons,
-      ...npcPresetButtons, btnStart, btnHairpins, btnNpcMinus, btnNpcPlus]) {
+      ...npcPresetButtons, ...routeControls.flatMap(c => [c.direction, c.start]), btnStart, btnHairpins, btnNpcMinus, btnNpcPlus]) {
       if (btn) btn.disabled = disabled;
     }
   }
@@ -178,11 +210,20 @@ async function bootstrap() {
       b.setAttribute('aria-pressed', String(selected));
     }
     previewDirty = true;
-    const cfg = getMapConfig(mapId);
+    const cfg = courseConfig(mapId, westbound);
+    for (const { row, direction, start } of routeControls) {
+      row.hidden = mapId !== 'lungcheung';
+      direction.value = westbound ? 'west' : 'east';
+      start.hidden = !westbound;
+    }
+    const route = courseConfig('lungcheung', westbound);
+    startMapGrid.querySelector('[data-map="lungcheung"] .stage-len')!.textContent = route.lengthLabel;
+    hudMapSwitcher.querySelector<HTMLElement>('[data-map="lungcheung"]')!.title =
+      route.nameZh + ' (' + route.lengthLabel + ') • VS ' + MAP_RIVALS.lungcheung.driverZh;
     const modeCfg = getModeConfig(currentModeId);
     btnHairpins.textContent = cfg.jumpLabel;
     btnStart.textContent = '開始駕駛　START　❯';
-    const stageNo = String(TOUGE_MAPS.indexOf(cfg) + 1).padStart(2, '0');
+    const stageNo = String(TOUGE_MAPS.findIndex(m => m.id === mapId) + 1).padStart(2, '0');
     document.getElementById('course-code')!.textContent = `STAGE  ${stageNo}    /    ${cfg.lengthLabel}`;
     document.getElementById('course-en')!.textContent = cfg.nameEn;
     const rival = MAP_RIVALS[mapId];
@@ -253,7 +294,9 @@ async function bootstrap() {
     setup.open = false;
     applyHighwaySpec();
     if (restartRun) {
-      car.resetToStart();
+      const stop = practiceStarts.find(entry => entry.id === routeControls[0].start.value);
+      if (stop && track instanceof WestboundRoute7) car.startRun(track.atStation(stop.station));
+      else car.resetToStart();
       vfx.clearSkidMarks();
       sceneMgr.snapCamera(car);
       recorder.reset();
@@ -265,21 +308,21 @@ async function bootstrap() {
     syncMapSelectorUI(currentMapId);
   }
 
-  async function selectMap(mapId: TougeMapId, mode = currentModeId) {
-    if (switchingMap || mapId === currentMapId) return;
+  async function selectMap(mapId: TougeMapId, mode = currentModeId, west = westbound) {
+    if (switchingMap || (mapId === currentMapId && west === westbound)) return;
     switchingMap = true;
-    const cfg = getMapConfig(mapId);
+    const cfg = courseConfig(mapId, west);
     setSelectorsDisabled(true);
     showStatus(`正在載入　${cfg.nameZh}…`);
 
     try {
-      const nextData = await loadTrackData(mapId);
-      const nextTrack = new TougeTrack(nextData);
+      const nextTrack = await loadCourse(mapId, west);
       await sceneMgr.switchTrackScene(nextTrack, cfg);
 
       currentMapId = mapId;
       currentModeId = mode;
-      trackData = nextData;
+      westbound = west;
+      trackData = nextTrack.data;
       track = nextTrack;
 
       const nextCar = new FastBoatDriftCar(nextTrack);
@@ -299,9 +342,7 @@ async function bootstrap() {
       sceneMgr.snapCamera(car);
       recorder.reset();
       setup.open = false;
-      const url = new URL(location.href);
-      url.searchParams.set('map', mapId);
-      history.replaceState(null, '', url);
+      syncSection('');
       showStatus('');
     } catch (err) {
       console.error('Could not load stage', cfg.id, err);
@@ -332,6 +373,35 @@ async function bootstrap() {
     });
   }
 
+  function syncSection(id: string) {
+    for (const { start } of routeControls) start.value = id;
+    const url = new URL(location.href);
+    url.searchParams.set('map', currentMapId);
+    if (currentMapId === 'lungcheung') url.searchParams.set('direction', westbound ? 'west' : 'east');
+    else url.searchParams.delete('direction');
+    if (id) url.searchParams.set('section', id);
+    else url.searchParams.delete('section');
+    history.replaceState(null, '', url);
+  }
+
+  function chooseSection(id: string) {
+    if (!(track instanceof WestboundRoute7) || switchingMap) return;
+    const stop = practiceStarts.find(s => s.id === id);
+    const target = stop ? track.atStation(stop.station) : track.data.startS;
+    car.startRun(target);
+    // A section jump repositions the same cars and keeps the existing meshes.
+    actors.reset(target);
+    actorsRenderer.update(actors, car.x, car.z, 0);
+    vfx.clearSkidMarks();
+    sceneMgr.snapCamera(car);
+    if (started) recorder.reset();
+    previewDirty = true;
+    setup.open = false;
+    syncSection(stop?.id ?? '');
+  }
+
+  if (params.has('section')) chooseSection(params.get('section')!);
+
   // Enable Start button once Blender models are loaded!
   setSelectorsDisabled(false);
   syncMapSelectorUI(currentMapId);
@@ -342,6 +412,7 @@ async function bootstrap() {
   });
 
   btnRetry.addEventListener('click', () => {
+    if (track instanceof WestboundRoute7) syncSection('');
     car.resetToStart();
     actors.reset(trackData.startS);
     vfx.clearSkidMarks();
@@ -388,6 +459,10 @@ async function bootstrap() {
 
   // Jump straight to the stage's signature Hairpin / small-street zone!
   btnHairpins.addEventListener('click', () => {
+    if (track instanceof WestboundRoute7) {
+      chooseSection('wong-tai-sin');
+      return;
+    }
     const cfg = getMapConfig(currentMapId);
     const matchedSection = cfg.jumpSectionMatch
       ? trackData.points.find((p) => p.section.includes(cfg.jumpSectionMatch!))
@@ -461,7 +536,8 @@ async function bootstrap() {
       tuningPanel.toggle();
       btnTuning.classList.toggle('active', tuningPanel.visible);
     }
-    if (actions.resetStart) {
+    if (actions.resetStart && started) {
+      if (track instanceof WestboundRoute7) syncSection('');
       car.resetToStart();
       actors.reset(trackData.startS);
       vfx.clearSkidMarks();

@@ -51,9 +51,8 @@ function asphalt() {
       }
     }
     ctx.putImageData(img, 0, 0);
-    ctx.fillStyle = '#ddad2c';
-    for (const x of [12, 24]) ctx.fillRect(x, 0, 6, 1536);
     ctx.fillStyle = '#e9e7df';
+    ctx.fillRect(21, 0, 8, 1536);
     ctx.fillRect(739, 0, 8, 1536);
     for (const x of [252, 508]) {
       for (let i = 0; i < 5; i++) ctx.fillRect(x, 307.2 * i + 100, 8, 103);
@@ -95,6 +94,13 @@ export function surfaceLighting(road: THREE.Mesh<THREE.BufferGeometry, THREE.Mes
     for (const centre of flyovers) {
       light = Math.min(light, 0.3 + 0.7 * clamp((Math.abs(s - centre - 6 * u) - 5.6) / 2, 0, 1));
     }
+    if (uv.getY(i) > 1) {
+      // The arcades, the sound screens and the yellow truss cast deeper shade.
+      const shops = clamp((78 - Math.abs(s - 7115)) / 8, 0, 1);
+      const screen = clamp((320 - Math.abs(s - 5210)) / 5, 0, 1);
+      const truss = clamp((6 - Math.abs(s - 7942 - 3 * u)) / 2, 0, 1);
+      light *= 1 - 0.54 * Math.max(truss, shops * clamp(2 - 3 * u, 0, 1), screen * clamp(1 - 3 * u, 0, 1));
+    }
     const mottling = 0.48 + 0.29 * Math.sin(s * 0.33 + 4 * u) + 0.21 * Math.sin(s * 0.68);
     const treeShade = Math.max(0, 1 - u * 3) * mottling;
     light *= 1 - treeShade * 0.55;
@@ -116,16 +122,18 @@ export function surfaceLighting(road: THREE.Mesh<THREE.BufferGeometry, THREE.Mes
 // flush even over a crest. Offsets are relative to the lane centre.
 export function markingGeometry(track: TougeTrack, centres: number[], length: number) {
   const xyz: number[] = [], uv: number[] = [], indices: number[] = [];
+  const half = track.data.roadHalfWidth;
   for (const s of centres) {
     const rows = Math.ceil(length);
     for (let row = 0; row <= rows; row++) {
       const t = row / rows;
       const p = track.sampleAtS(s + (t - 0.5) * length);
       const base = xyz.length / 3;
-      for (const lat of [-7.5, -5, -2.5, 0, 2.5, 5, 7.5]) {
-        const height = p.elevationY - lat * Math.sin(p.bank) + 0.025 * (1 - (lat / 7.5) ** 2);
+      for (let col = 0; col <= 6; col++) {
+        const lat = (col / 3 - 1) * half;
+        const height = p.elevationY - lat * Math.sin(p.bank) + 0.025 * (1 - (lat / half) ** 2);
         xyz.push(p.centerX + lat * p.rx, height + 0.012, p.centerZ + lat * p.rz);
-        uv.push((lat + 7.5) / 15, t);
+        uv.push(col / 6, t);
         const k = xyz.length / 3 - 1;
         if (row && k > base) indices.push(k - 8, k - 7, k, k - 8, k, k - 1);
       }
@@ -139,12 +147,16 @@ export function markingGeometry(track: TougeTrack, centres: number[], length: nu
   return g;
 }
 
-export function approachMarkings(track: TougeTrack) {
+export function approachMarkings(
+  track: TougeTrack, centres = bridges.map(([s]) => s - 45),
+  lanes: [string, string][] = Array(3).fill(['SLOW', '慢駛']),
+) {
   const tex = paint(1536, 1024, ctx => {
     ctx.fillStyle = '#efede3';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const x of [256, 768, 1280]) {
+    for (const [lane, [en, zh]] of lanes.entries()) {
+      const x = 256 + 512 * lane;
       ctx.save();
       ctx.translate(x, 0);
       ctx.scale(1, 1.8);
@@ -159,16 +171,59 @@ export function approachMarkings(track: TougeTrack) {
       ctx.closePath();
       ctx.fill();
       ctx.font = 'bold 118px sans-serif';
-      ctx.fillText('SLOW', 0, 349, 290);
+      ctx.fillText(en, 0, 349, 314);
       ctx.font = 'bold 139px "Noto Sans CJK HK", "PingFang HK", sans-serif';
-      ctx.fillText('慢駛', 0, 494, 290);
+      ctx.fillText(zh, 0, 494, 310);
       ctx.restore();
     }
   });
   const mat = new THREE.MeshLambertMaterial({
     map: tex, transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
   });
-  const mesh = new THREE.Mesh(markingGeometry(track, bridges.map(([s]) => s - 45), 14), mat);
+  const mesh = new THREE.Mesh(markingGeometry(track, centres, 14), mat);
   mesh.name = 'Route7_Approaches';
   return mesh;
+}
+
+// Map the untextured concrete strips in road coordinates. One panel per 4 m
+// keeps the seams upright even through the steep sections of Ching Cheung Rd.
+export function castConcrete(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>, track: TougeTrack) {
+  const pos = mesh.geometry.getAttribute('position');
+  const uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2);
+  let hint = -1;
+  for (let i = 0; i < pos.count; i++) {
+    const p = track.project(pos.getX(i), pos.getZ(i), hint);
+    hint = p.index;
+    uv.setXY(i, p.s / 4, THREE.MathUtils.clamp(pos.getY(i) - p.elevationY, 0, 1));
+  }
+  const map = paint(512, 128, ctx => {
+    const rng = randomStream(7);
+    const img = ctx.createImageData(512, 128);
+    for (let x = 0; x < 512; x++) {
+      const stain = rng() * 13;
+      for (let y = 0; y < 128; y++) {
+        const i = 4 * (y * 512 + x);
+        const seam = Math.min(1, x / 4, (511 - x) / 4);
+        const level = (225 - 0.35 * y - 45 * (y / 128) ** 6 + (rng() - 0.5) * 33 - stain) * (0.45 + 0.55 * seam);
+        img.data[i] = level;
+        img.data[i + 1] = level - 3;
+        img.data[i + 2] = level - 12;
+        img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.fillStyle = '#3b393669';
+    for (const x of [42, 470]) for (const y of [36, 92]) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff5d4';
+    ctx.fillRect(14, 15, 14, 8);
+    ctx.fillStyle = '#df9f21';
+    ctx.fillRect(15, 16, 12, 6);
+  });
+  map.wrapS = THREE.RepeatWrapping;
+  mesh.geometry.setAttribute('uv', uv);
+  mesh.material.map = map;
 }

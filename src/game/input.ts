@@ -25,7 +25,7 @@ export class InputManager {
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'SELECT' || target.tagName === 'TEXTAREA' ||
           (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range'))
       ) {
         return;

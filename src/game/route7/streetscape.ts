@@ -74,10 +74,13 @@ export function roadsideTrees(track: TougeTrack) {
         plant(s, -20 - rng() * 4, 6, 9 + rng() * 9);
         plant(s, -30 - rng() * 17, 12, 12 + rng() * 13);
         plant(s, -58 - rng() * 22, 28, 15 + rng() * 12);
-      } else if ((s < 6380 || s > 6810) && rng() < 0.85) {
+      } else if ((s < 7010 || s > 7230) && rng() < 0.85) {
         plant(s, -14.5 - rng() * 3, -1, 8 + rng() * 7);
       }
-      if (s < 9300 && rng() < (slope ? 0.22 : 0.78)) plant(s, 27 + rng() * 4, -3, 9 + rng() * 9);
+      const clear = (s > 7010 && s < 7230) || (s > 4150 && s < 5520) || (s > 3040 && s < 3800);
+      if (!clear && s < 9300 && rng() < (slope ? 0.22 : 0.78)) {
+        plant(s, 32 + rng() * 3, -3, 9 + rng() * 8);
+      }
     }
     const stand = new THREE.InstancedMesh(geometry, material, matrices.length);
     matrices.forEach((matrix, i) => {
@@ -149,39 +152,67 @@ export function roadsideStructures(track: TougeTrack) {
   frames.forEach((matrix, i) => truss.setMatrixAt(i, matrix));
   root.add(truss);
 
-  const mall = paint(2048, 512, ctx => {
-    ctx.fillStyle = '#646165';
-    ctx.fillRect(0, 0, 2048, 512);
-    for (let i = 0; i < 24; i++) {
-      const x = i * 86;
-      ctx.fillStyle = '#293944';
-      ctx.fillRect(x, 0, 79, 186);
-      ctx.fillStyle = '#8eabb5';
-      ctx.fillRect(x + 2, 2, 73, 94);
-      ctx.fillStyle = '#223345';
-      ctx.fillRect(x, 260, 79, 252);
-      ctx.fillStyle = '#f7cc8e';
-      ctx.fillRect(x + 2, 284, 74, 17);
-      ctx.fillStyle = '#d5d2c9';
-      ctx.fillRect(x, 118, 79, 40);
-    }
-    ctx.fillStyle = '#ab3028';
-    ctx.fillRect(0, 180, 2048, 106);
-    ctx.fillStyle = '#fff1d7';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 68px "Noto Sans CJK HK", sans-serif';
-    ctx.fillText('黃 大 仙 中 心     TEMPLE MALL', 1024, 255);
-  });
-  const shop = new THREE.MeshLambertMaterial({map: mall, emissive: 0xffcfab, emissiveMap: mall, emissiveIntensity: 0.32});
-  const arcade = new THREE.InstancedMesh(new THREE.BoxGeometry(), shop, 4);
-  for (let i = 0; i < 4; i++) {
-    const p = track.sampleAtS(6610 + i * 40);
-    box.rotation.set(0, -Math.atan2(p.fx, -p.fz) + Math.PI/2, 0);
-    box.scale.set(40.5, 13, 9);
-    box.position.set(p.centerX - 20*p.rx, p.elevationY + 4.3, p.centerZ - 20*p.rz);
-    box.updateMatrix();
-    arcade.setMatrixAt(i, box.matrix);
+  // The two blocks meet the glass walk at station 7115. A continuous
+  // facade on each side keeps the lettering unique along the approach.
+  for (const side of [-1, 1]) {
+    const map = mallFrontage(side > 0);
+    const shop = new THREE.MeshLambertMaterial({map, emissive: 0xffcfab, emissiveMap: map, emissiveIntensity: 0.28});
+    const stone = new THREE.MeshLambertMaterial({color: 0xadaca2});
+    const block = new THREE.Mesh(new THREE.BoxGeometry(158, 14, 10), [stone, stone, stone, stone, shop, stone]);
+    const p = track.sampleAtS(7115);
+    const lat = side < 0 ? -16.6 : 29;
+    block.rotation.set(0, -Math.atan2(p.fx, -p.fz) - side * Math.PI/2, 0);
+    block.position.set(p.centerX + lat*p.rx, p.elevationY + 4.65, p.centerZ + lat*p.rz);
+    root.add(block);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(157, 0.47, 1.3), stone);
+    awning.rotation.copy(block.rotation);
+    awning.position.copy(block.position);
+    awning.translateZ(5.6);
+    root.add(awning);
   }
-  root.add(arcade);
   return root;
+}
+
+function mallFrontage(south: boolean) {
+  return paint(4096, 384, ctx => {
+    const rng = randomStream(south ? 940 : 335);
+    ctx.fillStyle = south ? '#323236' : '#b6ab92';
+    ctx.fillRect(0, 0, 4096, 384);
+    const glass = ctx.createLinearGradient(0, 0, 0, 384);
+    glass.addColorStop(0, '#7d98a7');
+    glass.addColorStop(0.3, '#273b4d');
+    glass.addColorStop(0.64, '#182534');
+    glass.addColorStop(1, '#544435');
+    for (let i = 0; i < 80; i++) {
+      const x = i * 51.2;
+      ctx.fillStyle = glass;
+      ctx.fillRect(x, 11, 48, 373);
+      ctx.fillStyle = '#acd6ea24';
+      ctx.fillRect(x, 14, 6 + 36 * rng(), 110);
+      ctx.fillStyle = '#303944';
+      ctx.fillRect(x, 49, 49, 4);
+      ctx.fillRect(x, 93, 49, 4);
+      ctx.fillStyle = i % 4 ? '#d2a56d' : '#f6d99d';
+      ctx.fillRect(x + 2, 209, 43, 5);
+      ctx.fillStyle = '#d5a76f44';
+      ctx.fillRect(x + 2, 215, 43, 13 + 64 * rng());
+      if (i % 4 === 0) {
+        ctx.fillStyle = '#a59e90';
+        ctx.fillRect(x, 177, 16, 207);
+        ctx.fillStyle = '#57504c';
+        ctx.fillRect(x + 16, 177, 8, 207);
+      }
+    }
+    ctx.fillStyle = south ? '#513a38' : '#b22f26';
+    ctx.fillRect(0, 125, 4096, 58);
+    ctx.fillStyle = '#e0543d';
+    ctx.fillRect(0, 119, 4096, 8);
+    ctx.fillStyle = '#ba302d';
+    const x = south ? 2820 : 1340;
+    ctx.fillRect(x - 388, 108, 776, 75);
+    ctx.fillStyle = '#fff2d9';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 52px "Noto Sans CJK HK", "PingFang HK", sans-serif';
+    ctx.fillText('黃 大 仙 中 心     TEMPLE MALL', x, 164, 735);
+  });
 }
